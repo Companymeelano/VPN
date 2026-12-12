@@ -629,6 +629,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             protect = ::protect,
             tune = ir.meelano.vpn.data.AppSettings.tuneFor(node),
             dialAddress = dialAddress,
+            dnsProvider = ir.meelano.vpn.data.AppSettings.dnsProvider,
         )
 
     override suspend fun orderCandidates(nodes: List<FeedNode>): List<FeedNode> = withContext(Dispatchers.IO) {
@@ -645,16 +646,21 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         // spent, whatever already resolved is used and the rest dial their hostnames (today's
         // behaviour). The app-start warm-up (MeelanoApp) keeps this block near-zero on the tap.
         val resolveStarted = System.currentTimeMillis()
-        val dials: Map<FeedNode, String?> = runCatching {
+        val dials: Map<FeedNode, String?> = try {
             kotlinx.coroutines.coroutineScope {
                 val gate = kotlinx.coroutines.sync.Semaphore(4)
                 val jobs = nodes.map { node ->
                     async {
                         gate.acquire()
                         try {
-                            node to runCatching {
+                            val ip = try {
                                 ir.meelano.vpn.net.SmartResolver.resolve(node.host).ip
-                            }.getOrNull()
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                            node to ip
                         } finally {
                             gate.release()
                         }
@@ -672,7 +678,11 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                     }
                 }.toMap()
             }
-        }.getOrDefault(emptyMap())
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
         val configs = nodes.mapNotNull { node ->
             runCatching {
                 node to CoreProfiles.pingConfigJson(

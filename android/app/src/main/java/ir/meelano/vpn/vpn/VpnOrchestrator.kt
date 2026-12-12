@@ -108,7 +108,13 @@ class VpnOrchestrator(
         require(distinct.isNotEmpty()) { "no_supported_candidates" }
         val now = System.currentTimeMillis()
         val warm = distinct.filter { (cooledUntil[it.id] ?: 0L) <= now }.ifEmpty { distinct }
-        val ordered = if (reorder) runCatching { engine.orderCandidates(warm) }.getOrDefault(warm) else warm
+        val ordered = if (reorder) try {
+            engine.orderCandidates(warm)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            warm
+        } else warm
         var last: Throwable = IllegalStateException("all_candidates_failed")
 
         for ((index, node) in ordered.withIndex()) {
@@ -184,16 +190,9 @@ class VpnOrchestrator(
         engine.onTunnelUp()
         delay(PROBE_SETTLE_MS)
         val probe = engine.verifyTunnel()
-        // Usable, not spotless: one geo-blocked or jitter-dropped platform probe is recorded as
-        // the node's platform verdict by the caller, but a tunnel that provably moves internet
-        // traffic must not be torn down for it (see TunnelProbe's two-tier verdict).
-        //
-        // The gate is now two-sided: refuse the connect only when NOTHING moved (TunnelProbe
-        // `dead`). A round where a platform answered with the wrong status is a fact about the
-        // exit (geo-block, intercept), not proof of a dead tunnel — the health monitor rotates a
-        // persistently-unusable node softly a few seconds later instead of burning the whole
-        // candidate walk here, which is what «اتصال طول می‌کشد و وصل نمی‌شود» actually was.
-        if (probe.dead) error(probe.reason)
+        // Never mark a captive portal or unexpected HTTP response as a successful tunnel.
+        // The summary contains only whitelisted error categories and status codes, no addresses.
+        if (probe.dead) error("${probe.reason}:${probe.failureSummary}")
         return probe
     }
 
@@ -203,7 +202,13 @@ class VpnOrchestrator(
             delay(HEALTH_INITIAL_DELAY_MS)
             var consecutiveFailures = 0
             while (generation.get() == mine) {
-                val result = runCatching { engine.verifyTunnel() }.getOrNull()
+                val result = try {
+                    engine.verifyTunnel()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
                 if (result != null && result.usable && engine.isTunnelAlive()) {
                     consecutiveFailures = 0
                     // A transient network blip may have knocked the phase off Connected (the
