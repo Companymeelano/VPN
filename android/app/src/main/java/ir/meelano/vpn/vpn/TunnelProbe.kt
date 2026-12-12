@@ -17,9 +17,8 @@ import java.util.concurrent.TimeUnit
  *
  * The verdict is two-tiered, and the split is the lesson of the Irancell field report:
  *  - [Result.clean]  - every platform answered exactly as expected. The best grade a node can get.
- *  - [Result.usable] - the tunnel provably carries internet traffic (the dedicated Cloudflare
- *    connectivity endpoint, or a majority of endpoints), even if one platform is slow, geo-blocked
- *    at this exit, or dropped a single probe to mobile jitter.
+ *  - [Result.usable] - at least one connectivity endpoint answered as expected, even if other
+ *    endpoints are slow, blocked at this exit, or dropped a probe to mobile jitter.
  *
  * Connect/health decisions gate on *usable*; *clean* only ranks. The previous rule - all three
  * endpoints or failure, re-checked every health interval - meant one slow `generate_204` on a
@@ -58,20 +57,28 @@ class TunnelProbe(
         val okCount: Int get() = ENDPOINTS.count { ok(it.id) }
 
         /**
-         * "Internet demonstrably flows through this tunnel": a majority verdict, or the one
-         * purpose-built connectivity endpoint. A single Google timeout on a congested cell is
-         * weather, not a dead tunnel - the platform note still travels in [reason] and in the
-         * node's platform verdict, it just no longer vetoes the connection.
+         * Any expected connectivity response proves more than a process or TCP-only check.
+         * Accept one to tolerate blocked probe services; wrong HTTP statuses never count.
          */
-        val usable: Boolean get() = okCount >= 2 || cloudflareOk
+        val usable: Boolean get() = okCount >= 1
 
         /**
-         * The connect gate: "nothing moved at all" is the only verdict that may refuse a connect.
-         * A round with `internet` but without `usable` (wrong statuses — geo-block, intercept) is
-         * accepted and left for the health monitor to rotate softly; killing it here is what made
-         * connect burn through the whole candidate walk on slow links.
+         * A response from a captive portal or interceptor is not proof of a working tunnel.
+         * Require at least one expected 204, including Google or gstatic when Cloudflare is blocked.
          */
-        val dead: Boolean get() = !usable && !internet
+        val dead: Boolean get() = !usable
+
+        /** Safe, bounded failure categories only: no exception messages, domains or addresses. */
+        val failureSummary: String get() = checks.map { check ->
+            when {
+                check.status != null -> "http_${check.status.coerceIn(100, 599)}"
+                check.error == "UnknownHostException" -> "dns"
+                check.error == "SocketTimeoutException" || check.error == "InterruptedIOException" -> "timeout"
+                check.error == "SSLHandshakeException" || check.error == "SSLException" || check.error == "SSLPeerUnverifiedException" -> "tls"
+                check.error == "ConnectException" || check.error == "NoRouteToHostException" -> "connect"
+                else -> "io"
+            }
+        }.sorted().joinToString(",")
 
         /**
          * Median successful-check latency. The old "slowest check" punished a node for its one
