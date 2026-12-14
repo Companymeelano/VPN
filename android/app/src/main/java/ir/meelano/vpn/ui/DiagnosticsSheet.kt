@@ -97,7 +97,7 @@ fun DiagnosticsSheet(
                 fragmentAuto = AppSettings.fragmentAuto,
                 muxEnabled = AppSettings.muxEnabled,
                 killSwitch = AppSettings.killSwitch,
-                secureDns = AppSettings.secureDns,
+                secureDns = BuildConfig.CORE_ENGINE == "xray",
                 nodeLabel = node?.name ?: "",
                 nodeGrade = node?.grade ?: "",
                 nodeLatencyMs = node?.latencyMs ?: -1L,

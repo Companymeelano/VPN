@@ -289,4 +289,6 @@
     <string name="dns_provider_title">DNS سرویس‌ها</string>
     <string name="dns_auto">خودکار</string>
     <string name="dns_provider_body">اولویت DNS رمزگذاری‌شده در تونل؛ در صورت نیاز از سایر گزینه‌ها استفاده می‌شود. برای اعمال، دوباره متصل شوید. DNS به‌تنهایی دسترسی به سرویس‌های محدود را تضمین نمی‌کند.</string>
+    <string name="splash_creator">طراحی و توسعه</string>
+    <string name="splash_skip">ورود به برنامه</string>
 </resources>

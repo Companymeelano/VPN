@@ -77,7 +77,6 @@ import kotlinx.coroutines.delay
 private data class SettingsDraft(
     val smartReconnect: Boolean = true,
     val killSwitch: Boolean = true,
-    val secureDns: Boolean = true,
     val dnsProvider: String = "auto",
     val autoConnectOnBoot: Boolean = true,
     val regime: String = "tight",
@@ -96,7 +95,6 @@ private data class SettingsDraft(
 private fun draftFrom(): SettingsDraft = SettingsDraft(
     smartReconnect = AppSettings.smartReconnect,
     killSwitch = AppSettings.killSwitch,
-    secureDns = AppSettings.secureDns,
     dnsProvider = AppSettings.dnsProvider,
     autoConnectOnBoot = AppSettings.autoConnectOnBoot,
     regime = AppSettings.regime,
@@ -161,7 +159,6 @@ fun SettingsSheet(vm: VpnViewModel, onDismiss: () -> Unit) {
     fun commit() {
         AppSettings.setSmartReconnect(ctx, draft.smartReconnect)
         AppSettings.setKillSwitch(ctx, draft.killSwitch)
-        AppSettings.setSecureDns(ctx, draft.secureDns)
         AppSettings.setDnsProvider(ctx, draft.dnsProvider)
         AppSettings.setAutoConnectOnBoot(ctx, draft.autoConnectOnBoot)
         AppSettings.setRegime(ctx, draft.regime)
@@ -506,13 +503,6 @@ fun SettingsSheet(vm: VpnViewModel, onDismiss: () -> Unit) {
                             body = stringResource(R.string.set_killswitch_body),
                             on = draft.killSwitch,
                             onChange = { draft = draft.copy(killSwitch = it) },
-                        )
-                        PanelDivider()
-                        SwitchRow(
-                            title = stringResource(R.string.set_dns),
-                            body = stringResource(R.string.set_dns_body),
-                            on = draft.secureDns,
-                            onChange = { draft = draft.copy(secureDns = it) },
                         )
                         PanelDivider()
                         SwitchRow(
