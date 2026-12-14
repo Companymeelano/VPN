@@ -75,9 +75,22 @@ object NetGuard {
     var socketProtect: (java.net.Socket) -> Boolean = { true }
 
     private fun protectedSocketFactory(): javax.net.SocketFactory = object : javax.net.SocketFactory() {
-        override fun createSocket(): java.net.Socket = java.net.Socket().also { socketProtect(it) }
+        private fun protectedSocket(): java.net.Socket {
+            val socket = java.net.Socket()
+            try {
+                if (!socketProtect(socket)) throw java.io.IOException("socket_protection_failed")
+                return socket
+            } catch (e: Exception) {
+                runCatching { socket.close() }
+                throw e
+            }
+        }
+        override fun createSocket(): java.net.Socket = protectedSocket()
         override fun createSocket(host: String, port: Int): java.net.Socket =
-            java.net.Socket().also { socketProtect(it) }.also { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+            protectedSocket().also {
+                try { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+                catch (e: Exception) { runCatching { it.close() }; throw e }
+            }
         override fun createSocket(host: String, port: Int, localHost: java.net.InetAddress, localPort: Int): java.net.Socket =
             createSocket(host, port)
         override fun createSocket(address: java.net.InetAddress, port: Int): java.net.Socket =
