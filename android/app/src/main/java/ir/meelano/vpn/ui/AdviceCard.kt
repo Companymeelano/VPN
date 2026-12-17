@@ -74,10 +74,16 @@ private data class Advice(
  * control, no invented promise, and no request to a host the user switched off.
  */
 private fun localAdvice(err: String): Advice = when {
+    err.contains("no_internet_through_tunnel") || err.contains("unexpected_status") -> Advice(
+        "آزمون اینترنت از تونل پاسخ نداد",
+        "ممکن است سرور، DNS یا مسیر شبکه مشکل داشته باشد. سرور دیگری انتخاب کن یا با شبکه‌ای دیگر امتحان کن.",
+        "switch_node",
+    )
+
     err.startsWith("dns_failed") -> Advice(
         "نامِ سرور حل نشد",
-        "DNSِ همین شبکه اسم را برنمی‌گرداند. از تنظیمات «DNS امن» را روشن کن و دوباره امتحان کن؛ " +
-            "اگر باز هم نشد، این نود فعلاً از همین‌جا قابل‌دسترس نیست.",
+        "نام سرور روی این شبکه حل نشد. شبکه یا سرور دیگری را امتحان کن؛ " +
+            "در تنظیمات هم می‌توان اولویت DNS درون تونل را تغییر داد.",
         "retry",
     )
 

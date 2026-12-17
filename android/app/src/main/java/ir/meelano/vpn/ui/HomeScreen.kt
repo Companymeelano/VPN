@@ -165,7 +165,7 @@ fun HomeScreen(vm: VpnViewModel) {
                     onSettings = { settings = true },
                 )
 
-                VpnControlPanel(
+                SmartConnectPanel(
                     phase = phase,
                     traffic = traffic,
                     node = node,
