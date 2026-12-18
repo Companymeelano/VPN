@@ -234,6 +234,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             },
             onResult = { node, ok, latency, error ->
                 if (ir.meelano.vpn.data.AppSettings.feedback && !ok &&
+                    profileRouteGeneration == ir.meelano.vpn.data.AdaptiveRoutes.token() &&
                     ir.meelano.vpn.data.AdaptiveRoutes.isProtocolEvidence(false, error)) {
                     ir.meelano.vpn.data.NetworkDna.kind(_networkType.value)?.let { kind ->
                         ir.meelano.vpn.data.NetworkDna.record(kind,
@@ -612,6 +613,9 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             if (oldPrimary != newPrimary) {
                 ir.meelano.vpn.data.SmartMeasurements.clear()
                 ir.meelano.vpn.data.AdaptiveRoutes.clear()
+                // Never carry a DNA baseline from one Android Network object into another,
+                // even when both are the same coarse transport type (for example Wi-Fi to Wi-Fi).
+                ir.meelano.vpn.data.NetworkDna.clear()
             }
             _networkType.value = newPrimary?.let { connectivity?.getNetworkCapabilities(it) }
                 ?.let(::networkKind) ?: "unknown"

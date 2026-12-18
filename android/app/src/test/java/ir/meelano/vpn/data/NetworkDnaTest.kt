@@ -32,6 +32,16 @@ class NetworkDnaTest {
         NetworkDna.clear()
         assertTrue(NetworkDna.profiles.value.isEmpty())
     }
+    @Test fun observationsFromPreviousUnderlyingNetworkAreNotCarriedForward() {
+        repeat(5) { record(it.toLong()) }
+        assertEquals(NetworkDna.Condition.RESPONDING,
+            NetworkDna.current(NetworkDna.Kind.WIFI, 5)!!.condition)
+        NetworkDna.clear() // service invokes this when Android's primary Network changes
+        assertNull(NetworkDna.current(NetworkDna.Kind.WIFI, 6))
+        record(7, ok = false, latency = null)
+        assertEquals(NetworkDna.Condition.LEARNING,
+            NetworkDna.current(NetworkDna.Kind.WIFI, 7)!!.condition)
+    }
     @Test fun memoryWindowIsBounded() {
         repeat(100) { record(it.toLong(), ok = it % 2 == 0, latency = null) }
         val summary = NetworkDna.current(NetworkDna.Kind.WIFI, 100)!!
