@@ -167,7 +167,7 @@ class ServerFeedRepository(
             .build()
 
     private val filesDir = context.getDir("feed", Context.MODE_PRIVATE)
-    private val healthFile = File(filesDir, "node-health.tsv")
+    private val healthFile = File(filesDir, "node-health-tunnel-v2.tsv")
     private val health = NodeHealthLedger().apply {
         runCatching { if (healthFile.isFile) restore(healthFile.readText()) }
     }
@@ -892,7 +892,7 @@ class ServerFeedRepository(
             appScope.launch {
                 healthWriteMutex.withLock {
                     runCatching {
-                        val temp = File(filesDir, "node-health.tsv.tmp")
+                        val temp = File(filesDir, "node-health-tunnel-v2.tsv.tmp")
                         temp.writeText(health.encode())
                         if (!temp.renameTo(healthFile)) healthFile.writeText(temp.readText())
                         temp.delete()
@@ -1001,20 +1001,21 @@ class ServerFeedRepository(
                 ok,
                 verdict?.latencyMs ?: timeoutMs,
                 if (ok) null else verdict?.reason ?: "proxy_scan_failed",
-            ).also { reportResult(node.id, it.ok, it.latencyMs, it.error) }
+            )
         }
 
         val t0 = System.nanoTime()
         val ok = runCatching {
-            java.net.Socket().use { s ->
-                s.connect(java.net.InetSocketAddress(node.host, node.port), timeoutMs.toInt())
+            ir.meelano.vpn.net.ProtectedSockets.create({ socket ->
+                MeelanoVpnService.protectFeedSocket(socket)
+            }).use { s ->
+                s.connect(java.net.InetSocketAddress(node.host, node.port), timeoutMs.coerceIn(1, 60_000).toInt())
                 true
             }
         }.getOrDefault(false)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        ProbeResult(node.id, ok, ms, if (ok) null else "tcp_connect_failed").also {
-            reportResult(node.id, it.ok, it.latencyMs, it.error)
-        }
+        // TCP reachability is not an end-to-end tunnel outcome; do not add it to tunnel history.
+        ProbeResult(node.id, ok, ms, if (ok) null else "tcp_connect_failed")
     }
 
     private val FEED_KEY: String get() = BuildConfig.MEELANO_FEED_KEY // "" disables the header
@@ -1063,6 +1064,9 @@ data class FeedNode(
     val latencyMs: Long? = null,
     val reliability: Float = 0f,
     val samples: Int = 0,
+    /** Local full-tunnel observations only; never populated from a feed or a TCP pre-probe. */
+    val tunnelReliability: Float? = null,
+    val tunnelSamples: Int = 0,
     val config: String? = null,
     /** Device deep-probe verdict: clean | robot_blocked | platform_blocked | dead | unknown. */
     val platformStatus: String = "unknown",

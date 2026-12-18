@@ -92,7 +92,7 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
             .sortedWith(
                 // Health beats branding: a dead VIP row must never outrank a verified public route.
                 compareByDescending<FeedNode> {
-                    ir.meelano.vpn.data.ConnectionQuality.score(it.reliability, it.samples, it.latencyMs)
+                    ir.meelano.vpn.data.ConnectionQuality.scoreFor(it)
                 }
                     .thenBy { gradeRank(it.grade) }
                     .thenBy { it.latencyMs ?: Long.MAX_VALUE }
@@ -188,14 +188,12 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "test again" — and the honest version of it: one TCP dial + TLS handshake, no HTTP request
-     * (a free HTTP proxy test punishes the nodes that are slow-but-alive, which is bug #3), and the
-     * result is fed back to the server so the ledger learns from real devices, not only from cron.
+     * Manual retest checks TCP reachability for tunnel nodes, or HTTP usability for a proxy.
+     * Neither result is a full-tunnel outcome and neither updates tunnel reliability history.
      */
     fun retest(node: FeedNode) {
         viewModelScope.launch(Dispatchers.IO) {
             val r = runCatching { repo.probe(node, timeoutMs = 2500) }.getOrNull() ?: return@launch
-            // repo.probe records this once; recording again here doubled every manual test in history.
             _message.value = if (r.ok) "ok_${r.latencyMs}" else "fail"
         }
     }

@@ -78,6 +78,8 @@ class NodeHealthLedger(private val maxEntries: Int = 256) {
         return node.copy(
             reliability = entry.score,
             samples = entry.samples,
+            tunnelReliability = entry.score,
+            tunnelSamples = entry.samples,
             // Keep today's scan RTT when present; a historical RTT is only a fallback for a cached row.
             latencyMs = node.latencyMs ?: entry.averageLatencyMs.takeIf { it > 0 },
         )
