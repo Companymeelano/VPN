@@ -12,7 +12,7 @@ class NetworkDnaTest {
     @Test fun warmupAndDuplicateOrOutOfOrderCallbacksDoNotInventConfidence() {
         record(2); record(2); record(1)
         assertEquals(1, NetworkDna.current(NetworkDna.Kind.WIFI, 2)!!.rounds)
-        assertEquals(NetworkDna.Condition.LEARNING, NetworkDna.current(NetworkDna.Kind.WIFI, 1)!!.condition)
+        assertNull(NetworkDna.current(NetworkDna.Kind.WIFI, 1))
     }
     @Test fun sustainedSlowingAndFailuresAreDetectedWithoutAttributingCause() {
         repeat(3) { record(it.toLong()) }
