@@ -11,7 +11,7 @@ class ServerlessQualityTest {
         val samples = tracker.add("a", 1, 3000, true, 140)
         assertEquals(setOf(NetworkCost.Metric.LATENCY, NetworkCost.Metric.JITTER,
             NetworkCost.Metric.RELIABILITY), samples.keys)
-        val cost = NetworkCost.evaluate(samples, 3000, 100, ServerlessQuality.WEIGHTS)
+        val cost = NetworkCost.evaluate(samples, 3000, 3000, ServerlessQuality.WEIGHTS)
         assertNotNull(cost.completeCost)
         assertEquals(.06, samples.getValue(NetworkCost.Metric.LATENCY).cost, 1e-9)
         assertEquals(20.0 / 300, samples.getValue(NetworkCost.Metric.JITTER).cost, 1e-9)
@@ -42,4 +42,38 @@ class ServerlessQualityTest {
         repeat(3) { tracker.add("a", 1, it.toLong(), true, 100) }
         assertEquals(setOf(NetworkCost.Metric.LATENCY), tracker.add("b", 1, 4, true, 100).keys)
     }
+    @Test fun failedRoundInvalidatesPreFailureVariationUntilThreeFreshResponses() {
+        val tracker = ServerlessQuality()
+        repeat(4) { tracker.add("a", 1, it.toLong(), true, 100L + it * 10) }
+        tracker.add("a", 1, 4, false, null)
+        assertFalse(tracker.add("a", 1, 5, true, 100).containsKey(NetworkCost.Metric.JITTER))
+        assertFalse(tracker.add("a", 1, 6, true, 120).containsKey(NetworkCost.Metric.JITTER))
+        assertTrue(tracker.add("a", 1, 7, true, 130).containsKey(NetworkCost.Metric.JITTER))
+    }
+    @Test fun publishingNewRoundDoesNotRenewOldEvidenceAge() {
+        val tracker = ServerlessQuality()
+        tracker.add("a", 1, 1000, true, 100)
+        tracker.add("a", 1, 2000, true, 120)
+        val samples = tracker.add("a", 1, 3000, true, 140)
+        assertTrue(samples.values.all { it.observedAtMs == 1000L })
+        assertNull(NetworkCost.evaluate(samples, 121001, 120000, ServerlessQuality.WEIGHTS).completeCost)
+    }
+    @Test fun invalidLatenciesAreMissingNotClampedIntoGoodMeasurements() {
+        for (latency in listOf(-1L, 120001L, Long.MAX_VALUE)) {
+            val samples = ServerlessQuality().add("a", 1, 1, true, latency)
+            assertTrue(samples.isEmpty())
+        }
+    }
+
+    @Test fun failedAttemptDiscardsOnlyThatCandidatesConfidence() {
+        val tracker = ServerlessQuality()
+        repeat(3) {
+            tracker.add("a", 1, it.toLong(), true, 100)
+            tracker.add("b", 1, it.toLong(), true, 100)
+        }
+        tracker.discard("a")
+        assertEquals(setOf(NetworkCost.Metric.LATENCY), tracker.add("a", 1, 4, true, 100).keys)
+        assertTrue(tracker.add("b", 1, 4, true, 100).containsKey(NetworkCost.Metric.JITTER))
+    }
+
 }

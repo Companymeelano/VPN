@@ -87,6 +87,6 @@ object SmartMeasurements {
     @Synchronized fun snapshot(): Map<String, Map<NetworkCost.Metric, NetworkCost.Observation>> =
         measurements.mapValues { it.value.toMap() }
 
-    fun rank(fallback: List<FeedNode>, nowMs: Long = System.currentTimeMillis()): SmartSelection.Decision =
+    fun rank(fallback: List<FeedNode>, nowMs: Long = android.os.SystemClock.elapsedRealtime()): SmartSelection.Decision =
         SmartSelection.rank(fallback, snapshot(), nowMs, weights = ServerlessQuality.WEIGHTS)
 }

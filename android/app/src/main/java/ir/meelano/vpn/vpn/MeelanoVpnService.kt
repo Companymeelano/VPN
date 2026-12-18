@@ -67,7 +67,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         val latency = probe.checks.firstOrNull {
             it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0
         }?.latencyMs
-        val samples = serverlessQuality.add(nodeId, token, System.currentTimeMillis(), probe.usable, latency)
+        val samples = serverlessQuality.add(nodeId, token, android.os.SystemClock.elapsedRealtime(), probe.usable, latency)
         if (samples.isNotEmpty()) ir.meelano.vpn.data.SmartMeasurements.record(nodeId, samples, token)
         else ir.meelano.vpn.data.SmartMeasurements.discard(nodeId, token)
     }
@@ -224,6 +224,12 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 (_phase.value as? ConnectPhase.Connected)?.nodeId?.let { recordServerlessQuality(it, probe) }
             },
             onResult = { node, ok, latency, error ->
+                if (!ok) {
+                    // Never retain a favourable measured score after the attempt/health gate failed.
+                    serverlessQuality.discard(node.id)
+                    ir.meelano.vpn.data.SmartMeasurements.discard(node.id,
+                        ir.meelano.vpn.data.SmartMeasurements.token())
+                }
                 if (!ok && error?.contains("platform_blocked") == true) {
                     FeedHolder.repo.recordPlatformVerdict(node.id, "platform_blocked")
                 }

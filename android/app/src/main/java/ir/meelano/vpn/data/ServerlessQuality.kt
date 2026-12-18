@@ -15,6 +15,7 @@ class ServerlessQuality {
     }
 
     @Synchronized fun clear() = windows.clear()
+    @Synchronized fun discard(nodeId: String) { windows.remove(nodeId) }
 
     @Synchronized fun add(
         nodeId: String, generation: Long, at: Long, usable: Boolean, endpointLatencyMs: Long?,
@@ -32,7 +33,8 @@ class ServerlessQuality {
         while (windows.size > 256) windows.remove(windows.keys.first())
         val result = mutableMapOf<NetworkCost.Metric, NetworkCost.Observation>()
         fun put(metric: NetworkCost.Metric, cost: Double?) {
-            if (cost != null) result[metric] = NetworkCost.Observation(cost, at)
+            // Do not refresh the age of old contributing samples merely by publishing a new round.
+            if (cost != null) result[metric] = NetworkCost.Observation(cost, rounds.first().at)
         }
         // No stale latency after endpoint failure; require actual current endpoint response.
         if (latency != null) {
@@ -41,7 +43,7 @@ class ServerlessQuality {
                 (times[times.size / 2 - 1] + times[times.size / 2]) / 2.0 else times[times.size / 2].toDouble()
             put(NetworkCost.Metric.LATENCY, NetworkCost.latency(median))
             // Adjacent rounds only: failures must not be silently bridged as consecutive samples.
-            val differences = rounds.toList().zipWithNext().mapNotNull { (a, b) ->
+            val differences = rounds.toList().takeLastWhile { it.latency != null }.zipWithNext().mapNotNull { (a, b) ->
                 if (a.latency != null && b.latency != null) abs(a.latency - b.latency).toDouble() else null
             }
             if (differences.size >= 2) put(NetworkCost.Metric.JITTER,

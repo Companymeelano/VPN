@@ -153,7 +153,10 @@ object AppSettings {
     fun setFeedMode(c: Context, @Suppress("UNUSED_PARAMETER") v: Int) =
         write(c, "feed_mode", FEED_DIRECT) { feedMode = FEED_DIRECT }
     fun setFeedExtraUrl(c: Context, v: String) = write(c, "feed_extra_url", v.trim()) { feedExtraUrl = v.trim() }
-    fun setFeedback(c: Context, v: Boolean) = write(c, "feedback", v) { feedback = v }
+    fun setFeedback(c: Context, v: Boolean) = write(c, "feedback", v) {
+        if (feedback != v) SmartMeasurements.clear()
+        feedback = v
+    }
     fun setAutoSelect(c: Context, v: Boolean) = write(c, "auto_select", v) { autoSelect = v }
     fun setThemeMode(c: Context, v: Int) = write(c, "theme_mode", v) { themeMode = v }
     fun setOnboardingDone(c: Context) = write(c, "onboarding_done", true) { onboardingDone = true }
