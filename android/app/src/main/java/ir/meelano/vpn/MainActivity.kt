@@ -12,10 +12,13 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import ir.meelano.vpn.data.AppSettings
 import ir.meelano.vpn.ui.HomeScreen
+import ir.meelano.vpn.ui.LaunchScreen
 import ir.meelano.vpn.ui.VpnViewModel
 import ir.meelano.vpn.ui.theme.AppThemeMode
 import ir.meelano.vpn.ui.theme.MeelanoTheme
@@ -29,6 +32,7 @@ import ir.meelano.vpn.ui.theme.MeelanoTheme
 class MainActivity : ComponentActivity() {
 
     private val vm: VpnViewModel by viewModels()
+    private var showLaunch by mutableStateOf(false)
 
     private val vpnConsent =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -39,7 +43,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        askNotificationPermissionIfNeeded()
+        // Imports and shortcuts go directly to their destination; rotation never repeats the intro.
+        showLaunch = savedInstanceState == null && intent?.data == null &&
+            intent?.getStringExtra("ShortcutAction") == null
         handleShortcut(intent)
 
         setContent {
@@ -55,13 +61,19 @@ class MainActivity : ComponentActivity() {
             ) {
                 val consent by vm.consent.collectAsState()
                 LaunchedEffect(consent) { consent?.let { vpnConsent.launch(it) } }
-                HomeScreen(vm)
+                if (showLaunch) {
+                    LaunchScreen(onDone = { showLaunch = false })
+                } else {
+                    LaunchedEffect(Unit) { askNotificationPermissionIfNeeded() }
+                    HomeScreen(vm)
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showLaunch = false
         handleShortcut(intent)
     }
 

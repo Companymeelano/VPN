@@ -109,6 +109,17 @@ class NodeUriTest {
         assertNull(NodeUri.parseUri("ss:**@1.1.1.1:8388"))
     }
 
+    @Test
+    fun insecureFlagsAreRejectedAcrossShareLinkFormats() {
+        assertNull(NodeUri.parseUri("ss://aes-256-gcm:pw@1.1.1.1:443?security=tls&allowInsecure=true"))
+        val body = """{"add":"1.1.1.1","port":"443","id":"u","tls":"tls","allowInsecure":true}"""
+        val encoded = java.util.Base64.getEncoder().encodeToString(body.toByteArray(Charsets.UTF_8))
+        assertNull(NodeUri.parseUri("vmess://$encoded"))
+        assertNull(NodeUri.ssCredentials("aes-256-gcm:"))
+        assertNull(NodeUri.ssCredentials("aes-256-gcm:bad\npassword"))
+        assertNotNull(NodeUri.ssCredentials("aes-256-gcm:good"))
+    }
+
     /* ------------------------------------------------------------------ vmess */
 
     @Test

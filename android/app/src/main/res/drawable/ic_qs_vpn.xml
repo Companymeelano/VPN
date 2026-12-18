@@ -1,26 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!--
-Quick Settings tile (32dp): the full monogram, including the travelling beam.
-
-  Colours come from @color/tile_icon rather than white, because SystemUI paints this on a panel that
-  follows the *system* theme: a white mark on the light QS panel is no mark at all. (The status-bar
-  icon keeps #FFFFFF on purpose - there the system uses the artwork as an alpha mask and tints it.)
--->
+<!-- Compact Quick Settings mark inspired by the supplied neon shield-and-lock badge. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="32dp" android:height="32dp"
     android:viewportWidth="24" android:viewportHeight="24">
-    <path android:pathData="M2.8,17.8 L2.8,7.2 L7.3,11.6 L11.8,7.2 L11.8,17.8"
-        android:strokeColor="@color/tile_icon" android:strokeWidth="2.0"
+    <path android:pathData="M12,2.8 L19.3,5.7 L18.9,12 C18.7,16.2 15.1,19.6 12,21.2 C8.9,19.6 5.3,16.2 5.1,12 L4.7,5.7 Z"
+        android:strokeColor="@color/tile_icon" android:strokeWidth="1.7"
         android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-    <path android:pathData="M15.8,17.8 L18.8,7.2 L21.8,17.8"
-        android:strokeColor="@color/tile_icon" android:strokeWidth="2.0"
-        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-    <path android:pathData="M16.8,14.6 L16.8,13.8 A2.0,2.0 0 0 1 20.8,13.8 L20.8,14.6"
-        android:strokeColor="@color/tile_icon" android:strokeWidth="2.0"
-        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
-    <path android:pathData="M11.8,15.4 L13.4,15.4"
-        android:strokeColor="@color/tile_icon" android:strokeWidth="2.0"
+    <path android:pathData="M9,11.2 L9,9.7 A3,3 0 0 1 15,9.7 L15,11.2"
+        android:strokeColor="@color/tile_icon" android:strokeWidth="1.7"
         android:strokeLineCap="round" android:fillColor="#00000000" />
-    <path android:pathData="M14.6,15.4 m-1.15,0 a1.15,1.15 0 1,0 2.3,0 a1.15,1.15 0 1,0 -2.3,0"
-        android:fillColor="@color/tile_icon" />
+    <path android:pathData="M8.2,11.2 Q8.2,10.8 8.7,10.8 L15.3,10.8 Q15.8,10.8 15.8,11.3 L15.8,16.2 Q15.8,16.7 15.3,16.7 L8.7,16.7 Q8.2,16.7 8.2,16.2 Z"
+        android:strokeColor="@color/tile_icon" android:strokeWidth="1.7"
+        android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M12,12.7 m-0.7,0 a0.7,0.7 0 1,0 1.4,0 a0.7,0.7 0 1,0 -1.4,0 M12,13.4 L12,14.8"
+        android:strokeColor="@color/tile_icon" android:strokeWidth="1.5"
+        android:strokeLineCap="round" android:fillColor="#00000000" />
 </vector>

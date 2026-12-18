@@ -54,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -84,6 +83,8 @@ fun HomeScreen(vm: VpnViewModel) {
     val p = LocalPalette.current
     val phase by vm.phase.collectAsState()
     val traffic by vm.traffic.collectAsState()
+    val pathQuality by vm.pathQuality.collectAsState()
+    val networkType by vm.networkType.collectAsState()
     val trace by vm.trace.collectAsState()
     val vip by vm.vip.collectAsState()
     val free by vm.free.collectAsState()
@@ -97,6 +98,7 @@ fun HomeScreen(vm: VpnViewModel) {
     var servers by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
+    var radar by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     var onboard by remember { mutableStateOf(!AppSettings.onboardingDone) }
 
@@ -165,7 +167,10 @@ fun HomeScreen(vm: VpnViewModel) {
                     onSettings = { settings = true },
                 )
 
-                VpnControlPanel(
+                SmartConnectPanel(
+                    quality = pathQuality,
+                    networkType = networkType,
+                    onOpenRadar = { radar = true },
                     phase = phase,
                     traffic = traffic,
                     node = node,
@@ -302,6 +307,15 @@ fun HomeScreen(vm: VpnViewModel) {
     }
     if (settings) SettingsSheet(vm = vm, onDismiss = { settings = false })
     if (diagnostics) DiagnosticsSheet(vm = vm, onDismiss = { diagnostics = false })
+    if (radar) AuroraRadarSheet(
+        nodes = (vip + free + proxies).distinctBy { it.id },
+        phase = phase,
+        path = pathQuality,
+        networkType = networkType,
+        activeId = activeId,
+        onDismiss = { radar = false },
+        onServers = { radar = false; servers = true },
+    )
     if (showUpdate) UpdateSheet(vm, onDismiss = { showUpdate = false })
     if (onboard) OnboardingScreen(onDone = { AppSettings.setOnboardingDone(ctx); onboard = false })
 }
@@ -317,11 +331,11 @@ private fun TopBar(connected: Boolean, syncing: Boolean, onRefresh: () -> Unit, 
             .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_launcher_monochrome),
-            stringResource(R.string.app_short),
-            Modifier.size(20.dp),
-            tint = p.accent,
+        BrandGlyph(
+            BrandGlyphKind.Shield,
+            Modifier.size(22.dp),
+            color = p.accent,
+            contentDescription = stringResource(R.string.app_short),
         )
         Spacer(Modifier.size(8.dp))
         Text(

@@ -11,9 +11,16 @@ struct RootView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .principal) {
-                        Text("M•A VPN")
-                            .font(.system(.headline, design: .rounded).weight(.heavy))
-                            .foregroundColor(palette.textC)
+                        HStack(spacing: 7) {
+                            Image("MiladVPNBadge")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 27, height: 27)
+                                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            Text("MILAD VPN")
+                                .font(.system(.headline, design: .rounded).weight(.heavy))
+                                .foregroundColor(palette.textC)
+                        }
                     }
                     ToolbarItem(placement: .navigationBarLeading) {
                         NavigationLink(destination: SettingsView()) {

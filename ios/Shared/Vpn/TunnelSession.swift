@@ -110,6 +110,7 @@ final class TunnelSession {
                 try await launch(node)
                 queue.sync { currentIndex = idx }
                 SharedStore.activeId = node.id
+                ConnectionHistoryStore.record(connected: true, latencyMs: nil)
                 report("connected: \(node.name) \(node.host):\(node.port)")
                 startHealthLoop()
                 return node
@@ -118,6 +119,7 @@ final class TunnelSession {
                 report("candidate \(idx + 1) failed: \(error.localizedDescription)")
             }
         }
+        ConnectionHistoryStore.record(connected: false)
         throw lastError ?? XrayEngine.EngineError.coreNotLinked("no candidate could start")
     }
 
@@ -218,6 +220,7 @@ final class TunnelSession {
                     consecutiveFailures = 0
                 }
                 SharedStore.activeId = node.id
+                ConnectionHistoryStore.record(connected: true, latencyMs: nil)
                 report("failed over to \(node.name) \(node.host):\(node.port)")
                 return
             } catch {

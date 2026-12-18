@@ -202,7 +202,7 @@ $pub = rtrim(str_replace('\\', '/', dirname(dirname($script))), '/');
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Meelano — کنترل فید</title>
 <style>
-:root{--bg:#0B0F14;--surf:#131A21;--surf2:#18212A;--line:#232F3A;--tx:#E6EDF3;--mut:#8FA3B8;--acc:#4ADE9B;--warn:#F5A524;--bad:#FF6B6B}
+:root{--bg:#070C1A;--surf:#0D1729;--surf2:#14243B;--line:#223959;--tx:#F1F7FF;--mut:#A9C1DC;--acc:#27D7FF;--warn:#F5A524;--bad:#FF6B6B}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.75 Vazirmatn,system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px 16px 64px}
 .wrap{max-width:1080px;margin:0 auto}

@@ -53,6 +53,9 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, ir.meelano.vpn.data.SyncProgress.IDLE)
     val phase: StateFlow<ConnectPhase> = MeelanoVpnService.phase
     val traffic: StateFlow<Traffic> = MeelanoVpnService.traffic
+    val pathQuality = MeelanoVpnService.pathQuality
+    val networkType = MeelanoVpnService.networkType
+    internal val localConnectionHistory = repo.localConnectionHistory
     val trace: StateFlow<ir.meelano.vpn.vpn.TrafficTrace> = MeelanoVpnService.trace
     val updateState: StateFlow<UpdateManager.State> = updates.state
 
@@ -84,17 +87,19 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ranked, dialable candidates for auto mode - one comparator shared by the tap and the ladder. */
     private fun rankedCandidates(): List<FeedNode> =
-        (vip.value + free.value + proxies.value)
+        ir.meelano.vpn.data.SmartMeasurements.rank((vip.value + free.value + proxies.value)
             .filter { it.samples >= 0 && it.isUsable }
             .filter { it.proto in ir.meelano.vpn.data.DirectFeed.TUNNEL_PROTOS }
             .sortedWith(
                 // Health beats branding: a dead VIP row must never outrank a verified public route.
-                compareBy<FeedNode> { gradeRank(it.grade) }
-                    .thenByDescending { it.reliability }
+                compareByDescending<FeedNode> {
+                    ir.meelano.vpn.data.ConnectionQuality.scoreFor(it)
+                }
+                    .thenBy { gradeRank(it.grade) }
                     .thenBy { it.latencyMs ?: Long.MAX_VALUE }
                     .thenByDescending { it.tier == "vip" }
                     .thenBy { it.slot }
-            )
+            )).ordered
 
     fun toggle() {
         val p = phase.value
@@ -184,19 +189,27 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "test again" — and the honest version of it: one TCP dial + TLS handshake, no HTTP request
-     * (a free HTTP proxy test punishes the nodes that are slow-but-alive, which is bug #3), and the
-     * result is fed back to the server so the ledger learns from real devices, not only from cron.
+     * Manual retest checks TCP reachability for tunnel nodes, or HTTP usability for a proxy.
+     * Neither result is a full-tunnel outcome and neither updates tunnel reliability history.
      */
     fun retest(node: FeedNode) {
         viewModelScope.launch(Dispatchers.IO) {
             val r = runCatching { repo.probe(node, timeoutMs = 2500) }.getOrNull() ?: return@launch
-            // repo.probe records this once; recording again here doubled every manual test in history.
             _message.value = if (r.ok) "ok_${r.latencyMs}" else "fail"
         }
     }
 
     fun configText(node: FeedNode): String = node.config ?: node.raw ?: ""
+
+    fun clearHealthHistory(onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = runCatching { repo.clearHealthHistory() }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                false
+            }
+            onDone(success)
+        }
+    }
 
     fun consumeMessage() { _message.value = null }
 

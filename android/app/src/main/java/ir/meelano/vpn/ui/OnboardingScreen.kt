@@ -3,6 +3,7 @@ package ir.meelano.vpn.ui
 import ir.meelano.vpn.ui.theme.LocalPalette
 
 import android.net.VpnService
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -115,9 +117,11 @@ fun OnboardingScreen(onDone: () -> Unit) {
                         .border(1.dp, p.tint(0.13f), RoundedCornerShape(26.dp)),
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(
-                        painterResource(R.drawable.ic_launcher_monochrome), null,
-                        Modifier.size(58.dp), tint = p.accent,
+                    Image(
+                        painter = painterResource(R.drawable.ic_launcher_field),
+                        contentDescription = null,
+                        modifier = Modifier.size(74.dp).clip(RoundedCornerShape(18.dp)),
+                        contentScale = ContentScale.Crop,
                     )
                 }
 

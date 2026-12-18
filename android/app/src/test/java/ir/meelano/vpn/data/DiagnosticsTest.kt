@@ -102,4 +102,16 @@ class DiagnosticsTest {
         }
         assertTrue(fields.contains("nodeLabel"))
     }
+    @Test
+    fun dnsConfigurationDoesNotClaimLeakProtectionWasVerified() {
+        val report = Diagnostics.render(Diagnostics.Input(dnsProvider = "google"))
+        assertTrue(report.contains("گوگل"))
+        assertTrue(report.contains("تنظیم DNS"))
+        assertTrue(report.contains("انجام نشده؛ تنظیم DNS اثبات نبود نشت نیست"))
+        assertFalse(report.contains("DNS امن"))
+        val unknown = Diagnostics.render(Diagnostics.Input(dnsProvider = "private-secret.example"))
+        assertFalse(unknown.contains("private-secret"))
+        assertTrue(unknown.contains("نامشخص"))
+    }
+
 }
