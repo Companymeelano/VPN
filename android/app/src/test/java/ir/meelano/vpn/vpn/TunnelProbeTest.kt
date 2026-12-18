@@ -45,9 +45,9 @@ class TunnelProbeTest {
     }
 
     @Test
-    fun cloudflareAloneIsUsableButASingleOtherEndpointIsNot() {
+    fun oneExpectedResponseFromAnyEndpointIsUsable() {
         assertTrue(result(204, null, null).usable)
-        assertFalse(result(null, 204, null).usable)
+        assertTrue(result(null, 204, null).usable)
         assertEquals(2, result(204, null, 204).okCount)
     }
 
@@ -60,12 +60,23 @@ class TunnelProbeTest {
     }
 
     @Test
-    fun theConnectGateOnlyRefusesATunnelWhereNothingMoved() {
-        // usable-but-odd statuses reach the health monitor, not the candidate-walk bonfire:
-        // gate = `dead` (!usable && !internet), pinned here as the orchestrator's contract.
-        assertFalse(result(302, 200, 200).dead)   // wrong statuses, but traffic moved
+    fun theConnectGateRequiresAnExpectedResponse() {
+        // An HTTP response from an interceptor is not a verified connection.
+        assertTrue(result(302, 200, 200).dead)    // portal responses must not turn the ring green
         assertFalse(result(204, null, null).dead) // cloudflare alone is alive
         assertTrue(result(null, null, null).dead) // silence is the only death
+    }
+
+
+    @Test
+    fun failureSummaryNeverIncludesExceptionMessagesOrAddresses() {
+        val r = TunnelProbe.classify(listOf(
+            TunnelProbe.Check("cloudflare", null, 1, "UnknownHostException"),
+            TunnelProbe.Check("google", null, 1, "secret.example:123"),
+            TunnelProbe.Check("gstatic", 302, 1),
+        ))
+        assertEquals("dns,http_302,io", r.failureSummary)
+        assertTrue(r.dead)
     }
 
     @Test

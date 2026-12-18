@@ -53,6 +53,8 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope, SharingStarted.Eagerly, ir.meelano.vpn.data.SyncProgress.IDLE)
     val phase: StateFlow<ConnectPhase> = MeelanoVpnService.phase
     val traffic: StateFlow<Traffic> = MeelanoVpnService.traffic
+    val pathQuality = MeelanoVpnService.pathQuality
+    val networkType = MeelanoVpnService.networkType
     val trace: StateFlow<ir.meelano.vpn.vpn.TrafficTrace> = MeelanoVpnService.trace
     val updateState: StateFlow<UpdateManager.State> = updates.state
 
@@ -89,8 +91,10 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
             .filter { it.proto in ir.meelano.vpn.data.DirectFeed.TUNNEL_PROTOS }
             .sortedWith(
                 // Health beats branding: a dead VIP row must never outrank a verified public route.
-                compareBy<FeedNode> { gradeRank(it.grade) }
-                    .thenByDescending { it.reliability }
+                compareByDescending<FeedNode> {
+                    ir.meelano.vpn.data.ConnectionQuality.score(it.reliability, it.samples, it.latencyMs)
+                }
+                    .thenBy { gradeRank(it.grade) }
                     .thenBy { it.latencyMs ?: Long.MAX_VALUE }
                     .thenByDescending { it.tier == "vip" }
                     .thenBy { it.slot }

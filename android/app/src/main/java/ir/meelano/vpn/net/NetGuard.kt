@@ -75,9 +75,22 @@ object NetGuard {
     var socketProtect: (java.net.Socket) -> Boolean = { true }
 
     private fun protectedSocketFactory(): javax.net.SocketFactory = object : javax.net.SocketFactory() {
-        override fun createSocket(): java.net.Socket = java.net.Socket().also { socketProtect(it) }
+        private fun protectedSocket(): java.net.Socket {
+            val socket = java.net.Socket()
+            try {
+                if (!socketProtect(socket)) throw java.io.IOException("socket_protection_failed")
+                return socket
+            } catch (e: Exception) {
+                runCatching { socket.close() }
+                throw e
+            }
+        }
+        override fun createSocket(): java.net.Socket = protectedSocket()
         override fun createSocket(host: String, port: Int): java.net.Socket =
-            java.net.Socket().also { socketProtect(it) }.also { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+            protectedSocket().also {
+                try { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+                catch (e: Exception) { runCatching { it.close() }; throw e }
+            }
         override fun createSocket(host: String, port: Int, localHost: java.net.InetAddress, localPort: Int): java.net.Socket =
             createSocket(host, port)
         override fun createSocket(address: java.net.InetAddress, port: Int): java.net.Socket =
@@ -95,8 +108,7 @@ object NetGuard {
      * budget on every candidate attempt of every reconnect (orderCandidates used to serialise
      * exactly that).
      */
-    private class Cached(val expiresAt: Long, val ips: List<String>)
-    private val dnsCache = Collections.synchronizedMap(HashMap<String, Cached>())
+    private val dnsCache = NetworkCache<List<String>>()
     private const val DNS_TTL_MS = 4L * 60_000L
     private const val DNS_NEG_TTL_MS = 30_000L
 
@@ -147,10 +159,8 @@ object NetGuard {
      * non-empty responder is remembered and asked first next time.
      */
     suspend fun doh(host: String): List<String> {
-        val now = System.currentTimeMillis()
-        dnsCache[host]?.let { c ->
-            if (now < c.expiresAt) return c.ips
-        }
+        val epoch = dnsCache.generation()
+        dnsCache.get(host, System.currentTimeMillis())?.let { return it }
         // Preferred resolver first, rest after — a pure ordering hint for the deadline loop below.
         val order = listOfNotNull(preferred) + DOH.filterNot { it == preferred }
         val started = System.currentTimeMillis()
@@ -194,7 +204,7 @@ object NetGuard {
         // Positive entries live DNS_TTL_MS; a lookup that found nothing is remembered only briefly
         // (DNS_NEG_TTL_MS) so a resolver outage cannot pin a good hostname down.
         val ttl = if (ranked.isEmpty()) DNS_NEG_TTL_MS else DNS_TTL_MS
-        dnsCache[host] = Cached(System.currentTimeMillis() + ttl, ranked)
+        dnsCache.putIfCurrent(host, ranked, System.currentTimeMillis() + ttl, epoch)
         return ranked
     }
 

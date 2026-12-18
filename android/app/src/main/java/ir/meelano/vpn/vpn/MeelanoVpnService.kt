@@ -58,6 +58,8 @@ import ir.meelano.vpn.data.TunnelSpec
  */
 class MeelanoVpnService : VpnService(), TunnelEngine {
 
+    private val qualityTracker = PathQualityTracker()
+
     companion object {
         const val ACTION_CONNECT = "ir.meelano.vpn.CONNECT"
         const val ACTION_DISCONNECT = "ir.meelano.vpn.DISCONNECT"
@@ -73,6 +75,10 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
 
         private val _traffic = MutableStateFlow(Traffic(0, 0, 0, startedAt = 0))
         val traffic: StateFlow<Traffic> = _traffic
+        private val _pathQuality = MutableStateFlow(PathQuality())
+        val pathQuality: StateFlow<PathQuality> = _pathQuality
+        private val _networkType = MutableStateFlow("unknown")
+        val networkType: StateFlow<String> = _networkType
 
         /**
          * One-second throughput history, for the sparkline on Home (and for the "the ring said
@@ -185,6 +191,8 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         orchestrator = VpnOrchestrator(
             this, this, _phase,
             onConnected = { node, probe ->
+                qualityTracker.clear()
+                _pathQuality.value = qualityTracker.add(probe)
                 FeedHolder.pendingConnectId = node.id
                 Prefs.setActiveId(this, node.id)
                 ActiveNodeCache.save(this, node)
@@ -198,6 +206,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 )
                 notify(buildNotification("متصل · آزمون اینترنت ${probe.latencyMs}ms"))
             },
+            onHealthProbe = { probe -> _pathQuality.value = qualityTracker.add(probe) },
             onResult = { node, ok, latency, error ->
                 if (!ok && error?.contains("platform_blocked") == true) {
                     FeedHolder.repo.recordPlatformVerdict(node.id, "platform_blocked")
@@ -299,6 +308,9 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         serviceScope.cancel()
         alive = null
         _phase.value = ConnectPhase.Idle
+        qualityTracker.clear()
+        _pathQuality.value = PathQuality()
+        _networkType.value = "unknown"
         super.onDestroy()
     }
 
@@ -514,6 +526,11 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         val cb = object : ConnectivityManager.NetworkCallback() {
             override fun onAvailable(network: Network) = updateUnderlying(network, added = true)
             override fun onLost(network: Network) = updateUnderlying(network, added = false)
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                synchronized(underlyingLock) {
+                    if (underlyingNetworks.firstOrNull() == network) _networkType.value = networkKind(capabilities)
+                }
+            }
         }
         networkCallback = cb
         val request = NetworkRequest.Builder()
@@ -524,6 +541,13 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
             .build()
         runCatching { connectivity?.registerNetworkCallback(request, cb) }
+    }
+
+    private fun networkKind(caps: NetworkCapabilities): String = when {
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "wifi"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile"
+        caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "ethernet"
+        else -> "unknown"
     }
 
     private fun updateUnderlying(network: Network, added: Boolean) {
@@ -544,6 +568,8 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 underlyingNetworks -= network
             }
             newPrimary = underlyingNetworks.firstOrNull()
+            _networkType.value = newPrimary?.let { connectivity?.getNetworkCapabilities(it) }
+                ?.let(::networkKind) ?: "unknown"
             // Tell the platform what this tunnel stands on, every time that changes. null is the
             // documented "no specific underlying networks" value, and it is what a moment with no
             // physical network at all must look like - not yesterday's wifi.
@@ -629,6 +655,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             protect = ::protect,
             tune = ir.meelano.vpn.data.AppSettings.tuneFor(node),
             dialAddress = dialAddress,
+            dnsProvider = ir.meelano.vpn.data.AppSettings.dnsProvider,
         )
 
     override suspend fun orderCandidates(nodes: List<FeedNode>): List<FeedNode> = withContext(Dispatchers.IO) {
@@ -645,16 +672,21 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         // spent, whatever already resolved is used and the rest dial their hostnames (today's
         // behaviour). The app-start warm-up (MeelanoApp) keeps this block near-zero on the tap.
         val resolveStarted = System.currentTimeMillis()
-        val dials: Map<FeedNode, String?> = runCatching {
+        val dials: Map<FeedNode, String?> = try {
             kotlinx.coroutines.coroutineScope {
                 val gate = kotlinx.coroutines.sync.Semaphore(4)
                 val jobs = nodes.map { node ->
                     async {
                         gate.acquire()
                         try {
-                            node to runCatching {
+                            val ip = try {
                                 ir.meelano.vpn.net.SmartResolver.resolve(node.host).ip
-                            }.getOrNull()
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                null
+                            }
+                            node to ip
                         } finally {
                             gate.release()
                         }
@@ -672,7 +704,11 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                     }
                 }.toMap()
             }
-        }.getOrDefault(emptyMap())
+        } catch (cancelled: kotlinx.coroutines.CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emptyMap()
+        }
         val configs = nodes.mapNotNull { node ->
             runCatching {
                 node to CoreProfiles.pingConfigJson(

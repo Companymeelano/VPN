@@ -1,7 +1,6 @@
 package ir.meelano.vpn.net
 
 import java.net.InetAddress
-import java.util.Collections
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -47,8 +46,7 @@ object SmartResolver {
      * and so are CDN ones), 30 seconds for silence. The negative TTL is the connect-speed half:
      * orderCandidates resolves every candidate, and a dead hostname must not re-pay the resolver
      * budget on each attempt of each reconnect. */
-    private class Cached(val expiresAt: Long, val pick: Pick)
-    private val cache = Collections.synchronizedMap(HashMap<String, Cached>())
+    private val cache = NetworkCache<Pick>()
     private const val TTL_MS = 4L * 60_000L
     private const val NEG_TTL_MS = 30_000L
 
@@ -106,7 +104,8 @@ object SmartResolver {
         if (LITERAL.matches(trimmed) || looksLikeV6(trimmed)) {
             return@withContext Pick(trimmed, poisoned = false, "literal")
         }
-        cache[trimmed]?.let { c -> if (System.currentTimeMillis() < c.expiresAt) return@withContext c.pick }
+        val epoch = cache.generation()
+        cache.get(trimmed, System.currentTimeMillis())?.let { return@withContext it }
         val started = System.currentTimeMillis()
 
         // System lookup on a throwaway daemon thread: getAllByName is a blocking OS call that no
@@ -145,7 +144,7 @@ object SmartResolver {
 
         val result = pick(sys, doh)
         val ttl = if (result.ip != null) TTL_MS else NEG_TTL_MS
-        cache[trimmed] = Cached(System.currentTimeMillis() + ttl, result)
+        cache.putIfCurrent(trimmed, result, System.currentTimeMillis() + ttl, epoch)
         result
     }
 
