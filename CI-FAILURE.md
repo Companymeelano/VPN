@@ -3,5 +3,5 @@
 ```
 > Task :app:testDebugUnitTest FAILED
 NetworkDnaTest > warmupAndDuplicateOrOutOfOrderCallbacksDoNotInventConfidence FAILED
-BUILD FAILED in 55s
+BUILD FAILED in 1m 14s
 ```
