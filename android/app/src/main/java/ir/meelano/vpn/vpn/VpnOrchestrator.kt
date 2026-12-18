@@ -37,6 +37,7 @@ class VpnOrchestrator(
     private val state: MutableStateFlow<ConnectPhase>,
     private val onConnected: (FeedNode, TunnelProbe.Result) -> Unit = { _, _ -> },
     private val onResult: (FeedNode, Boolean, Long, String?) -> Unit = { _, _, _, _ -> },
+    private val onHealthProbe: (TunnelProbe.Result) -> Unit = {},
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val lifecycle = Mutex()
@@ -108,13 +109,20 @@ class VpnOrchestrator(
         require(distinct.isNotEmpty()) { "no_supported_candidates" }
         val now = System.currentTimeMillis()
         val warm = distinct.filter { (cooledUntil[it.id] ?: 0L) <= now }.ifEmpty { distinct }
-        val ordered = if (reorder) runCatching { engine.orderCandidates(warm) }.getOrDefault(warm) else warm
+        val ordered = if (reorder) try {
+            engine.orderCandidates(warm)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            warm
+        } else warm
         var last: Throwable = IllegalStateException("all_candidates_failed")
 
         for ((index, node) in ordered.withIndex()) {
-            if (generation.get() != mine) throw CancellationException("superseded")
+            ensureCurrentAttempt(generation, mine)
             try {
-                val probe = startOne(node, index, ordered.size)
+                val probe = startOne(node, index, ordered.size, mine)
+                ensureCurrentAttempt(generation, mine)
                 cooledUntil.remove(node.id)
                 onResult(node, true, probe.latencyMs, null)
                 onConnected(node, probe)
@@ -124,6 +132,7 @@ class VpnOrchestrator(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
+                ensureCurrentAttempt(generation, mine)
                 last = error
                 val reason = error.message ?: "candidate_failed"
                 val cool = if (reason.contains("platform_blocked")) PLATFORM_COOLDOWN_MS else FAILURE_COOLDOWN_MS
@@ -138,7 +147,7 @@ class VpnOrchestrator(
         throw IllegalStateException("all_candidates_failed:${last.message ?: "unknown"}", last)
     }
 
-    private suspend fun startOne(node: FeedNode, index: Int, total: Int): TunnelProbe.Result {
+    private suspend fun startOne(node: FeedNode, index: Int, total: Int, mine: Long): TunnelProbe.Result {
         val offset = (index.toFloat() / total.coerceAtLeast(1)) * 0.25f
         state.value = ConnectPhase.WritingProfile(0.08f + offset)
         val profileDir = File(context.cacheDir, "profile").apply { mkdirs() }
@@ -158,6 +167,7 @@ class VpnOrchestrator(
             TunnelSpec(node, file.absolutePath)
         }
 
+        ensureCurrentAttempt(generation, mine)
         // The old warning («do not pre-resolve with InetAddress») stays true in spirit: a *system*
         // lookup would enter the intentionally dead kill-switch TUN during failover. SmartResolver's
         // sockets are protected and bypass that TUN — resolution is now the fix, not the trap.
@@ -165,6 +175,7 @@ class VpnOrchestrator(
 
         state.value = ConnectPhase.Handshake(0.48f + offset)
         engine.startProxy(spec)
+        ensureCurrentAttempt(generation, mine)
 
         state.value = ConnectPhase.TunnelUp(0.68f + offset)
         val next = builderFor(spec).establish() ?: error("establish_returned_null")
@@ -173,6 +184,7 @@ class VpnOrchestrator(
         // ParcelFileDescriptor.fd is the public Android API. Reflecting FileDescriptor.descriptor is a
         // hidden-API violation and fails on hardened ROMs.
         try {
+            ensureCurrentAttempt(generation, mine)
             engine.attachTunnelFd(next.fd)
         } finally {
             // establish() has already replaced the system VPN; never leak the superseded descriptor,
@@ -184,16 +196,10 @@ class VpnOrchestrator(
         engine.onTunnelUp()
         delay(PROBE_SETTLE_MS)
         val probe = engine.verifyTunnel()
-        // Usable, not spotless: one geo-blocked or jitter-dropped platform probe is recorded as
-        // the node's platform verdict by the caller, but a tunnel that provably moves internet
-        // traffic must not be torn down for it (see TunnelProbe's two-tier verdict).
-        //
-        // The gate is now two-sided: refuse the connect only when NOTHING moved (TunnelProbe
-        // `dead`). A round where a platform answered with the wrong status is a fact about the
-        // exit (geo-block, intercept), not proof of a dead tunnel — the health monitor rotates a
-        // persistently-unusable node softly a few seconds later instead of burning the whole
-        // candidate walk here, which is what «اتصال طول می‌کشد و وصل نمی‌شود» actually was.
-        if (probe.dead) error(probe.reason)
+        ensureCurrentAttempt(generation, mine)
+        // Never mark a captive portal or unexpected HTTP response as a successful tunnel.
+        // The summary contains only whitelisted error categories and status codes, no addresses.
+        if (probe.dead) error("${probe.reason}:${probe.failureSummary}")
         return probe
     }
 
@@ -203,7 +209,15 @@ class VpnOrchestrator(
             delay(HEALTH_INITIAL_DELAY_MS)
             var consecutiveFailures = 0
             while (generation.get() == mine) {
-                val result = runCatching { engine.verifyTunnel() }.getOrNull()
+                val result = try {
+                    engine.verifyTunnel()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+                ensureCurrentAttempt(generation, mine)
+                if (result != null) onHealthProbe(result)
                 if (result != null && result.usable && engine.isTunnelAlive()) {
                     consecutiveFailures = 0
                     // A transient network blip may have knocked the phase off Connected (the

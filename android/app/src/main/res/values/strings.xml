@@ -168,7 +168,13 @@
     <string name="set_update">بروزرسانی خودکار</string>
     <string name="set_update_body">فایل نسخه را چک کن و موقع Wi‑Fi خودش نصب کند.</string>
     <string name="set_feedback">سابقهٔ سلامت روی گوشی</string>
-    <string name="set_feedback_body">فقط شمار موفق/ناموفق و میانگین زمان را برای انتخاب هوشمند نگه می‌دارد؛ نه آی‌پی و کانفیگ ذخیره می‌شود و نه چیزی ارسال می‌شود.</string>
+    <string name="set_feedback_body">شناسهٔ مستعار سرور، شمار موفق و ناموفق، میانگین زمان و زمان آخرین ثبت روی گوشی نگهداری می‌شود. این شناسه ممکن است به کانفیگ شناخته‌شده مرتبط شود؛ در حالت منابع مستقیم گزارشی ارسال نمی‌شود.</string>
+    <string name="health_clear">پاک‌کردن سابقهٔ سلامت</string>
+    <string name="health_clear_confirm">تأیید پاک‌کردن سابقه</string>
+    <string name="health_clear_cancel">انصراف</string>
+    <string name="health_clear_body">سابقهٔ قدیمی و جدید سلامت از گوشی پاک می‌شود؛ اشتراک و تنظیمات باقی می‌مانند. اگر ثبت سابقه روشن باشد، نتیجه‌های بعدی دوباره ذخیره می‌شوند.</string>
+    <string name="health_clear_done">سابقهٔ سلامت پاک شد.</string>
+    <string name="health_clear_error">پاک‌کردن کامل نشد؛ دوباره تلاش کنید.</string>
     <string name="set_reset">پاک‌سازی تنظیمات و حافظه</string>
     <string name="set_version">نسخه %1$s (%2$d)</string>
     <string name="set_server_count">%1$d نود آماده</string>
@@ -286,4 +292,9 @@
     <string name="routing_apply_connected">تغییرها هنگام بستن این صفحه با اتصالِ مجددِ همان نود اعمال می‌شود</string>
     <string name="routing_apply_next">تغییرها در اتصال بعدی اعمال می‌شود</string>
     <string name="routing_reset_override">بازگردانی به تشخیص خودکار</string>
+    <string name="dns_provider_title">DNS سرویس‌ها</string>
+    <string name="dns_auto">خودکار</string>
+    <string name="dns_provider_body">اولویت DNS رمزگذاری‌شده در تونل؛ در صورت نیاز از سایر گزینه‌ها استفاده می‌شود. برای اعمال، دوباره متصل شوید. DNS به‌تنهایی دسترسی به سرویس‌های محدود را تضمین نمی‌کند.</string>
+    <string name="splash_creator">طراحی و توسعه</string>
+    <string name="splash_skip">ورود به برنامه</string>
 </resources>

@@ -84,6 +84,8 @@ fun HomeScreen(vm: VpnViewModel) {
     val p = LocalPalette.current
     val phase by vm.phase.collectAsState()
     val traffic by vm.traffic.collectAsState()
+    val pathQuality by vm.pathQuality.collectAsState()
+    val networkType by vm.networkType.collectAsState()
     val trace by vm.trace.collectAsState()
     val vip by vm.vip.collectAsState()
     val free by vm.free.collectAsState()
@@ -165,7 +167,9 @@ fun HomeScreen(vm: VpnViewModel) {
                     onSettings = { settings = true },
                 )
 
-                VpnControlPanel(
+                SmartConnectPanel(
+                    quality = pathQuality,
+                    networkType = networkType,
                     phase = phase,
                     traffic = traffic,
                     node = node,

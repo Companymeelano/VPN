@@ -13,14 +13,17 @@ import { app, BrowserWindow, ipcMain, Menu, nativeImage, safeStorage, shell, Tra
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { XrayCore, fetchSubscription, tcpPing } from "./core";
-import { setSystemProxy } from "./proxy";
+import { needsSystemProxyRestore, setSystemProxy } from "./proxy";
+import { verifyLocalProxy } from "./probe";
+import { LatestOperation } from "./operations";
 import { checkForUpdate, downloadUpdate, installUpdate, openUpdateFile } from "./update";
 import type { AppSettingsState, AppSnapshot, ConnectionState, SpeedPoint } from "../shared/contract";
 import { parseSubscription, type NodeInfo } from "../shared/nodes";
 import { tuneFor } from "../shared/regime";
+import { parsePersisted } from "../shared/persisted";
 import { candidateOrder, FailoverTracker, failoverDelayMs } from "../shared/failover";
 
-const APP_VERSION = "2.8.4";
+const APP_VERSION = app.getVersion();
 const DEFAULT_SETTINGS: AppSettingsState = {
   theme: "system",
   regime: "tight",
@@ -29,6 +32,7 @@ const DEFAULT_SETTINGS: AppSettingsState = {
   autoConnect: false,
   subscriptionUrl: "",
   lanAccess: true,
+  dnsProvider: "auto",
 };
 
 // ── persisted state ────────────────────────────────────────────────────────────
@@ -39,7 +43,7 @@ const nodesFile = join(userDataDir, "nodes.json");
 
 function loadJson<T>(file: string, fallback: T): T {
   try {
-    return { ...fallback, ...(JSON.parse(readFileSync(file, "utf-8")) as T) };
+    return parsePersisted(readFileSync(file, "utf-8"), fallback);
   } catch {
     return fallback;
   }
@@ -189,17 +193,9 @@ app.on("before-quit", (e) => {
       reconnectTimer = null;
     }
     try {
-      await core.stop();
+      await doDisconnect();
     } catch {
-      /* the forceKill exit hook is the backstop */
-    }
-    if (proxyOwned) {
-      try {
-        await setSystemProxy(false);
-      } catch {
-        /* leave it owned=false; the user can still fix it manually */
-      }
-      proxyOwned = false;
+      core.forceKill();
     }
     app.quit();
   })();
@@ -218,7 +214,7 @@ function snapshot(): AppSnapshot {
     activeNodeId,
     speed: speed.slice(-90),
     appVersion: APP_VERSION,
-    coreVersion: "v26.10.29",
+    coreVersion: "v26.10.31",
   };
 }
 
@@ -228,6 +224,7 @@ function broadcast(): void {
 
 // ── connection lifecycle ───────────────────────────────────────────────────────
 const tracker = new FailoverTracker();
+const lifecycle = new LatestOperation();
 let consecutiveFailures = 0;
 /** A "best" connect walks up to this many distinct candidates before giving up honestly. */
 const MAX_WALK = 4;
@@ -245,7 +242,20 @@ function attemptPlan(requested: string | "best"): NodeInfo[] {
   return candidateOrder(nodes, pings, tracker).slice(0, MAX_WALK);
 }
 
-async function doConnect(requested: string | "best"): Promise<void> {
+function doConnect(requested: string | "best"): Promise<void> {
+  if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+  return lifecycle.run(async (signal) => {
+    try {
+      await connectInternal(requested, signal);
+    } finally {
+      // A superseded attempt may already have spawned Xray or enabled the proxy.
+      // The next queued operation must not inherit those side effects.
+      if (signal.aborted) await disconnectInternal();
+    }
+  });
+}
+
+async function connectInternal(requested: string | "best", signal: AbortSignal): Promise<void> {
   if (nodes.length === 0) {
     connection = { status: "error", message: "ابتدا لینک اشتراک را در تنظیمات وارد کنید" };
     broadcast();
@@ -266,6 +276,7 @@ async function doConnect(requested: string | "best"): Promise<void> {
 
   let lastError = "اتصال برقرار نشد";
   for (const node of plan) {
+    if (signal.aborted || quitting) return;
     connection = { status: "connecting", node: node.name, step: "آماده‌سازی هسته" };
     activeNodeId = node.id;
     broadcast();
@@ -281,10 +292,11 @@ async function doConnect(requested: string | "best"): Promise<void> {
           localPort: 10808,
           directDomains: [".ir"],
           allowLan: settings.lanAccess,
+          dnsProvider: settings.dnsProvider,
         },
         (code) => {
           // Unexpected death while connected → failover, not silence.
-          if (!quitting && connection.status === "connected") {
+          if (!signal.aborted && !quitting && connection.status === "connected") {
             const reason = code === 0 ? "هسته بسته شد" : `هسته با کد ${code} متوقف شد`;
             void failover(node.id, reason);
           }
@@ -292,16 +304,26 @@ async function doConnect(requested: string | "best"): Promise<void> {
       );
       // Give the core a moment to bind, then verify it is actually up.
       await new Promise((r) => setTimeout(r, 600));
-      if (!core.isRunning()) throw new Error("core_exited_early");
+      if (signal.aborted || quitting) return;
+      if (!core.isRunning()) throw new Error("هسته زودتر از انتظار بسته شد");
+      connection = { status: "connecting", node: node.name, step: "بررسی مسیر پراکسی" };
+      broadcast();
+      const verified = await verifyLocalProxy(10808, signal);
+      if (signal.aborted || quitting) return;
+      if (!core.isRunning() || !verified) throw new Error("پاسخ معتبر از مسیر پراکسی دریافت نشد");
 
       if (settings.systemProxy) {
         try {
           await setSystemProxy(true);
           proxyOwned = true;
         } catch {
-          /* proxy is a convenience; the tunnel itself is the product */
+          proxyOwned = needsSystemProxyRestore();
+          if (proxyOwned) throw new Error("بازگردانی تنظیم پراکسی ناموفق بود؛ تنظیمات ویندوز را بررسی کنید");
+          // Local proxy can still be used manually when system integration is unavailable.
         }
       }
+      if (signal.aborted || quitting) return;
+      if (!core.isRunning()) throw new Error("هسته هنگام تنظیم پراکسی بسته شد");
       tracker.succeeded(node.id);
       consecutiveFailures = 0;
       connectedSince = Date.now();
@@ -309,15 +331,21 @@ async function doConnect(requested: string | "best"): Promise<void> {
         status: "connected",
         node: node.name,
         since: connectedSince,
-        latencyMs: pings.get(node.id) ?? 0,
+        latencyMs: (pings.get(node.id) ?? -1) >= 0 ? pings.get(node.id)! : null,
         localPort: 10808,
+        systemProxyActive: proxyOwned,
       };
       broadcast();
       return;
     } catch (err) {
+      if (signal.aborted || quitting) return;
       lastError = err instanceof Error ? err.message : "اتصال برقرار نشد";
       tracker.markFailed(node.id);
       await core.stop();
+      if (proxyOwned) {
+        try { await setSystemProxy(false); proxyOwned = false; }
+        catch { break; }
+      }
     }
   }
   connection = { status: "error", message: `اتصال برقرار نشد — ${lastError}` };
@@ -344,19 +372,26 @@ async function failover(deadNodeId: string, reason: string): Promise<void> {
   reconnectTimer = setTimeout(() => void doConnect("best"), failoverDelayMs(consecutiveFailures));
 }
 
-async function doDisconnect(): Promise<void> {
+function doDisconnect(): Promise<void> {
   if (reconnectTimer) {
     clearTimeout(reconnectTimer);
     reconnectTimer = null;
   }
+  return lifecycle.run(disconnectInternal);
+}
+
+async function disconnectInternal(): Promise<void> {
   await core.stop();
   if (proxyOwned) {
     try {
       await setSystemProxy(false);
+      proxyOwned = false;
     } catch {
-      /* best effort */
+      connection = { status: "error", message: "بازگردانی پراکسی سیستم ناموفق بود؛ تنظیمات ویندوز را بررسی کنید" };
+      activeNodeId = null;
+      broadcast();
+      return;
     }
-    proxyOwned = false;
   }
   connection = { status: "idle" };
   activeNodeId = null;
@@ -378,7 +413,10 @@ async function testAllPings(): Promise<Record<string, number>> {
 async function refreshNodes(): Promise<number> {
   if (!settings.subscriptionUrl.trim()) return nodes.length;
   const text = await fetchSubscription(settings.subscriptionUrl.trim());
-  nodes = parseSubscription(text);
+  const fetched = parseSubscription(text);
+  // A captive portal, temporary error page, or empty feed must not erase the last good list.
+  if (fetched.length === 0) throw new Error("subscription_empty_or_invalid");
+  nodes = fetched;
   saveNodes();
   broadcast();
   return nodes.length;
@@ -403,6 +441,7 @@ function sampleSpeed(): void {
   );
   let out = "";
   child.stdout.on("data", (d: Buffer) => (out += d.toString()));
+  child.on("error", () => { sampling = false; });
   child.on("exit", () => {
     sampling = false;
     const value = Number(out.trim().replace(",", "."));
@@ -444,10 +483,11 @@ function wireIpc(): void {
           proxyOwned = false;
         }
       } catch {
-        /* best effort */
+        proxyOwned = needsSystemProxyRestore();
       }
+      if (connection.status === "connected") connection = { ...connection, systemProxyActive: proxyOwned };
     }
-    if (settings.subscriptionUrl.trim()) {
+    if (typeof patch?.subscriptionUrl === "string" && settings.subscriptionUrl.trim()) {
       void refreshNodes().catch(() => {
         /* surfaced on next refresh click */
       });

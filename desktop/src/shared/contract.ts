@@ -11,7 +11,7 @@ import type { UpdateCheck } from "./update";
 export type ConnectionState =
   | { status: "idle" }
   | { status: "connecting"; node: string; step: string }
-  | { status: "connected"; node: string; since: number; latencyMs: number; localPort: number }
+  | { status: "connected"; node: string; since: number; latencyMs: number | null; localPort: number; systemProxyActive: boolean }
   | { status: "reconnecting"; node: string; reason: string }
   | { status: "error"; message: string };
 
@@ -23,6 +23,7 @@ export interface AppSettingsState {
   autoConnect: boolean;
   subscriptionUrl: string;
   lanAccess: boolean;
+  dnsProvider: "auto" | "cloudflare" | "google";
 }
 
 export interface SpeedPoint {

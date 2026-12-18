@@ -167,11 +167,13 @@ class ServerFeedRepository(
             .build()
 
     private val filesDir = context.getDir("feed", Context.MODE_PRIVATE)
-    private val healthFile = File(filesDir, "node-health.tsv")
+    private val healthFile = File(filesDir, "node-health-tunnel-v2.tsv")
     private val health = NodeHealthLedger().apply {
         runCatching { if (healthFile.isFile) restore(healthFile.readText()) }
     }
     private val healthWriteMutex = Mutex()
+    private val healthEpoch = HealthHistoryEpoch()
+    private val healthFiles = HealthHistoryFiles(filesDir)
     private val etags = mutableMapOf<String, String>()
 
     private val _vip = MutableStateFlow<List<FeedNode>>(emptyList())
@@ -885,14 +887,17 @@ class ServerFeedRepository(
      * inside Iran and ships it back. Cheap, batched, and never on the connect path.
      */
     fun reportResult(nodeId: String, ok: Boolean, latencyMs: Long, error: String? = null) {
-        // Smart choice keeps its own private history even though there is no feed host to upload to.
+        // All history mutations and file writes share one lock with erasure. A queued result
+        // from before an erase cannot recreate the deleted file afterwards.
         if (AppSettings.feedback) {
-            health.record(nodeId, ok, latencyMs)
-            refreshHealthInMemory(nodeId)
+            val epoch = healthEpoch.capture()
             appScope.launch {
                 healthWriteMutex.withLock {
+                    if (!healthEpoch.isCurrent(epoch) || !AppSettings.feedback) return@withLock
+                    health.record(nodeId, ok, latencyMs)
+                    refreshHealthInMemory(nodeId)
                     runCatching {
-                        val temp = File(filesDir, "node-health.tsv.tmp")
+                        val temp = File(filesDir, "node-health-tunnel-v2.tsv.tmp")
                         temp.writeText(health.encode())
                         if (!temp.renameTo(healthFile)) healthFile.writeText(temp.readText())
                         temp.delete()
@@ -905,6 +910,30 @@ class ServerFeedRepository(
         if (!AppSettings.feedback || AppSettings.feedMode == AppSettings.FEED_DIRECT) return
         ensureReporting()
         reportChannel.trySend(Report(nodeId, ok, latencyMs, error))
+    }
+
+    /** Erase current and legacy local health ledgers; does not touch subscriptions or settings. */
+    suspend fun clearHealthHistory(): Boolean {
+        healthEpoch.invalidate()
+        return withContext(Dispatchers.IO) {
+            healthWriteMutex.withLock {
+                if (!healthFiles.deleteAll()) return@withLock false
+                health.clear()
+                fun clear(list: List<FeedNode>): List<FeedNode> = list.map { node ->
+                    if (node.tunnelObservedAtMs == 0L) node else node.copy(
+                        tunnelReliability = null, tunnelSamples = 0, tunnelObservedAtMs = 0,
+                        tunnelLatencyMs = null,
+                    )
+                }
+                _vip.value = clear(_vip.value)
+                _free.value = clear(_free.value)
+                vipProxies = clear(vipProxies)
+                publicProxies = clear(publicProxies)
+                _proxies.value = clear(_proxies.value)
+                index = (_vip.value + _free.value + _proxies.value).associateBy { it.id }
+                true
+            }
+        }
     }
 
     private fun refreshHealthInMemory(nodeId: String) {
@@ -1001,20 +1030,21 @@ class ServerFeedRepository(
                 ok,
                 verdict?.latencyMs ?: timeoutMs,
                 if (ok) null else verdict?.reason ?: "proxy_scan_failed",
-            ).also { reportResult(node.id, it.ok, it.latencyMs, it.error) }
+            )
         }
 
         val t0 = System.nanoTime()
         val ok = runCatching {
-            java.net.Socket().use { s ->
-                s.connect(java.net.InetSocketAddress(node.host, node.port), timeoutMs.toInt())
+            ir.meelano.vpn.net.ProtectedSockets.create({ socket ->
+                MeelanoVpnService.protectFeedSocket(socket)
+            }).use { s ->
+                s.connect(java.net.InetSocketAddress(node.host, node.port), timeoutMs.coerceIn(1, 60_000).toInt())
                 true
             }
         }.getOrDefault(false)
         val ms = (System.nanoTime() - t0) / 1_000_000
-        ProbeResult(node.id, ok, ms, if (ok) null else "tcp_connect_failed").also {
-            reportResult(node.id, it.ok, it.latencyMs, it.error)
-        }
+        // TCP reachability is not an end-to-end tunnel outcome; do not add it to tunnel history.
+        ProbeResult(node.id, ok, ms, if (ok) null else "tcp_connect_failed")
     }
 
     private val FEED_KEY: String get() = BuildConfig.MEELANO_FEED_KEY // "" disables the header
@@ -1063,6 +1093,12 @@ data class FeedNode(
     val latencyMs: Long? = null,
     val reliability: Float = 0f,
     val samples: Int = 0,
+    /** Local full-tunnel observations only; never populated from a feed or a TCP pre-probe. */
+    val tunnelReliability: Float? = null,
+    val tunnelSamples: Int = 0,
+    val tunnelObservedAtMs: Long = 0,
+    /** Historical tunnel RTT is separate from feed/TCP scan latency and expires with history. */
+    val tunnelLatencyMs: Long? = null,
     val config: String? = null,
     /** Device deep-probe verdict: clean | robot_blocked | platform_blocked | dead | unknown. */
     val platformStatus: String = "unknown",

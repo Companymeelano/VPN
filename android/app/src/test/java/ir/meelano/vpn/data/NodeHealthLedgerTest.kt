@@ -2,6 +2,7 @@ package ir.meelano.vpn.data
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class NodeHealthLedgerTest {
@@ -46,4 +47,51 @@ class NodeHealthLedgerTest {
         assertEquals(2, ledger.size())
         assertTrue(ledger.get("abcdef123458") != null)
     }
+    @Test
+    fun oldAndFutureHistoryAreNotTreatedAsCurrent() {
+        val ledger = NodeHealthLedger()
+        val node = FeedNode(id = "ABCDEF123456")
+        val now = 1_800_000_000_000L
+        ledger.record(node.id, false, 0, now)
+        assertEquals(1, ledger.penalty(node.id, now))
+        val observed = ledger.enrich(node, now)
+        assertEquals(1, observed.tunnelSamples)
+        assertEquals(
+            ConnectionQuality.scoreFor(node, now + NodeHealthLedger.MAX_AGE_MS + 1),
+            ConnectionQuality.scoreFor(observed.copy(latencyMs = null), now + NodeHealthLedger.MAX_AGE_MS + 1), 0.0,
+        )
+        assertNull(ledger.enrich(node, now + NodeHealthLedger.MAX_AGE_MS + 1).tunnelReliability)
+        assertEquals(0, ledger.penalty(node.id, now - 1))
+        assertNull(ledger.enrich(node, now - 1).tunnelReliability)
+        ledger.record(node.id, true, 50, now + NodeHealthLedger.MAX_AGE_MS + 1)
+        assertEquals(1, ledger.get(node.id)!!.samples)
+        assertEquals(0, ledger.get(node.id)!!.failures)
+    }
+
+    @Test
+    fun latencyInputIsBoundedAndIdsAreCaseInsensitive() {
+        val ledger = NodeHealthLedger()
+        ledger.record("ABCDEF123456", true, Long.MAX_VALUE, 100)
+        ledger.record("abcdef123456", true, Long.MAX_VALUE, 101)
+        assertEquals(2, ledger.get("ABCDEF123456")!!.samples)
+        assertEquals(120_000L, ledger.get("abcdef123456")!!.averageLatencyMs)
+    }
+    @Test
+    fun tunnelLatencyExpiresWithoutContaminatingScanLatency() {
+        val now = 1_800_000_000_000L
+        val ledger = NodeHealthLedger()
+        val node = FeedNode(id = "abcdef123456")
+        ledger.record(node.id, true, 75, now)
+        val observed = ledger.enrich(node, now)
+        assertNull(observed.latencyMs)
+        assertEquals(75L, observed.tunnelLatencyMs)
+        val expiredAt = now + NodeHealthLedger.MAX_AGE_MS + 1
+        assertEquals(ConnectionQuality.scoreFor(node, expiredAt),
+            ConnectionQuality.scoreFor(observed, expiredAt), 0.0)
+        assertNull(ledger.enrich(observed, expiredAt).tunnelLatencyMs)
+        val scanned = ledger.enrich(node.copy(latencyMs = 220), now)
+        assertEquals(220L, scanned.latencyMs)
+        assertEquals(220L, ledger.enrich(scanned, expiredAt).latencyMs)
+    }
+
 }

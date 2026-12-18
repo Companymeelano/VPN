@@ -213,13 +213,13 @@ function ConnectPanel(props: {
         <h1 className="hero-state">
           {conn.status === "idle" && "آماده‌ی اتصال"}
           {conn.status === "connecting" && `در حال اتصال به ${conn.node}…`}
-          {conn.status === "connected" && "متصل شد ✓"}
+          {conn.status === "connected" && (conn.systemProxyActive ? "پراکسی فعال است ✓" : "پراکسی محلی آماده است؛ تنظیم سیستم فعال نیست")}
           {conn.status === "reconnecting" && "اتصال مجدد…"}
           {conn.status === "error" && "خطا در اتصال"}
         </h1>
         <p className="hero-sub">
           {conn.status === "connecting" && conn.step}
-          {conn.status === "connected" && `سرور ${lri(conn.node)} · پینگ ${formatMs(conn.latencyMs)}`}
+          {conn.status === "connected" && `سرور ${lri(conn.node)} · زمان TCP ${conn.latencyMs === null ? "—" : formatMs(conn.latencyMs)}`}
           {conn.status === "reconnecting" && conn.reason}
           {conn.status === "error" && conn.message}
           {conn.status === "idle" && (snap.nodes.length > 0 ? `سرور انتخاب‌شده: ${activeName}` : "ابتدا لینک اشتراک را وارد کنید")}
@@ -234,7 +234,7 @@ function ConnectPanel(props: {
 
       <section className="stats">
         <StatCard label="مدت اتصال" value={connected ? formatDuration((now - conn.since) / 1000) : lri("—")} />
-        <StatCard label="پینگ" value={connected ? formatMs(conn.latencyMs) : lri("—")} />
+        <StatCard label="زمان TCP" value={connected && conn.latencyMs !== null ? formatMs(conn.latencyMs) : lri("—")} />
         <StatCard label="پروکسی سیستم" value={snap.settings.systemProxy ? "فعال" : "غیرفعال"} />
         <StatCard label="حالت ضدفیلتر" value={REGIME_LABELS[snap.settings.regime]} />
       </section>
@@ -443,6 +443,21 @@ function SettingsPanel({
         <Row label="دسترسی شبکه‌ی محلی (LAN)">
           <Toggle on={s.lanAccess} onChange={(v) => void patch({ lanAccess: v })} />
         </Row>
+      </section>
+
+      <section className="card set-card">
+        <h3>DNS سرویس‌ها</h3>
+        <Row label="اولویت DNS رمزگذاری‌شده">
+          <div className="chips">
+            {(["auto", "cloudflare", "google"] as const).map((id) => (
+              <button key={id} className={`chip${(s.dnsProvider ?? "auto") === id ? " chip-on" : ""}`}
+                onClick={() => void patch({ dnsProvider: id })}>
+                {id === "auto" ? "خودکار" : id === "cloudflare" ? lri("Cloudflare") : lri("Google")}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <p className="muted">برای اعمال، دوباره متصل شوید. این تنظیم فقط DNS برنامه‌های عبوری از پروکسی را تغییر می‌دهد؛ DNS به‌تنهایی دسترسی به سرویس‌های محدود را تضمین نمی‌کند.</p>
       </section>
 
       <section className="card set-card">
