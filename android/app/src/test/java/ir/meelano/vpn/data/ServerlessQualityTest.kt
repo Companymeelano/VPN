@@ -76,4 +76,34 @@ class ServerlessQualityTest {
         assertTrue(tracker.add("b", 1, 4, true, 100).containsKey(NetworkCost.Metric.JITTER))
     }
 
+    @Test fun persistentSlowdownOverridesLongFastHistory() {
+        val tracker = ServerlessQuality()
+        repeat(9) { tracker.add("a", 1, it.toLong(), true, 100) }
+        tracker.add("a", 1, 10, true, 1000)
+        val slow = tracker.add("a", 1, 11, true, 1000)
+        assertEquals(.5, slow.getValue(NetworkCost.Metric.LATENCY).cost, 1e-9)
+    }
+    @Test fun isolatedSpikeDoesNotOverrideMedianLatency() {
+        val tracker = ServerlessQuality()
+        repeat(8) { tracker.add("a", 1, it.toLong(), true, 100) }
+        val spike = tracker.add("a", 1, 9, true, 10000)
+        assertEquals(.05, spike.getValue(NetworkCost.Metric.LATENCY).cost, 1e-9)
+        // Spike still contributes to variation: it is not erased from the evidence.
+        assertTrue(spike.getValue(NetworkCost.Metric.JITTER).cost > 0)
+    }
+    @Test fun confidenceRewardsEvidenceNotJustSuccessRatio() {
+        val tracker = ServerlessQuality()
+        val short = tracker.reliabilityLowerBound(3, 3)
+        val established = tracker.reliabilityLowerBound(12, 12)
+        assertTrue(established > short)
+        assertTrue(established < 1.0)
+        assertEquals(.4385, short, .001)
+        assertEquals(0.0, tracker.reliabilityLowerBound(0, 12), 1e-9)
+        for (n in 1..12) {
+            val bounds = (0..n).map { tracker.reliabilityLowerBound(it, n) }
+            assertTrue(bounds.all { it.isFinite() && it in 0.0..1.0 })
+            assertTrue(bounds.zipWithNext().all { (a, b) -> a <= b })
+        }
+    }
+
 }
