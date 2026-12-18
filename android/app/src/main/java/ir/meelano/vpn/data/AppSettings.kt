@@ -154,7 +154,10 @@ object AppSettings {
         write(c, "feed_mode", FEED_DIRECT) { feedMode = FEED_DIRECT }
     fun setFeedExtraUrl(c: Context, v: String) = write(c, "feed_extra_url", v.trim()) { feedExtraUrl = v.trim() }
     fun setFeedback(c: Context, v: Boolean) = write(c, "feedback", v) {
-        if (feedback != v) SmartMeasurements.clear()
+        if (feedback != v) {
+            SmartMeasurements.clear()
+            AdaptiveRoutes.clear()
+        }
         feedback = v
     }
     fun setAutoSelect(c: Context, v: Boolean) = write(c, "auto_select", v) { autoSelect = v }

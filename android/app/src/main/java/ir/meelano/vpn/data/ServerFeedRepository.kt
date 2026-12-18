@@ -916,6 +916,7 @@ class ServerFeedRepository(
     suspend fun clearHealthHistory(): Boolean {
         healthEpoch.invalidate()
         SmartMeasurements.clear()
+        AdaptiveRoutes.clear()
         return withContext(Dispatchers.IO) {
             healthWriteMutex.withLock {
                 if (!healthFiles.deleteAll()) return@withLock false

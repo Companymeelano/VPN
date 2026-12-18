@@ -58,6 +58,10 @@ import ir.meelano.vpn.data.TunnelSpec
  */
 class MeelanoVpnService : VpnService(), TunnelEngine {
 
+    private val adaptiveDnsProbe = ir.meelano.vpn.net.AdaptiveDnsProbe()
+    private var lastDnsProbeAt = -120_000L
+    private var dnsProbeGeneration = -1L
+    private var profileRouteGeneration = 0L
     private val qualityTracker = PathQualityTracker()
     private val serverlessQuality = ir.meelano.vpn.data.ServerlessQuality()
 
@@ -224,6 +228,8 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 (_phase.value as? ConnectPhase.Connected)?.nodeId?.let { recordServerlessQuality(it, probe) }
             },
             onResult = { node, ok, latency, error ->
+                if (ir.meelano.vpn.data.AppSettings.feedback) ir.meelano.vpn.data.AdaptiveRoutes.record(
+                    node, ok, android.os.SystemClock.elapsedRealtime(), profileRouteGeneration)
                 if (!ok) {
                     // Never retain a favourable measured score after the attempt/health gate failed.
                     serverlessQuality.discard(node.id)
@@ -590,7 +596,10 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 underlyingNetworks -= network
             }
             newPrimary = underlyingNetworks.firstOrNull()
-            if (oldPrimary != newPrimary) ir.meelano.vpn.data.SmartMeasurements.clear()
+            if (oldPrimary != newPrimary) {
+                ir.meelano.vpn.data.SmartMeasurements.clear()
+                ir.meelano.vpn.data.AdaptiveRoutes.clear()
+            }
             _networkType.value = newPrimary?.let { connectivity?.getNetworkCapabilities(it) }
                 ?.let(::networkKind) ?: "unknown"
             // Tell the platform what this tunnel stands on, every time that changes. null is the
@@ -672,14 +681,17 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
      * net/Regime.kt: regime default <- feed patch <- user switches. Keeping it here (and nowhere
      else) is what makes "why did this node fail" answerable from the log.
      */
-    override fun buildProfileJson(node: FeedNode, dialAddress: String): String =
-        CoreProfiles.toJson(
+    override fun buildProfileJson(node: FeedNode, dialAddress: String): String {
+        profileRouteGeneration = ir.meelano.vpn.data.AdaptiveRoutes.token()
+        return CoreProfiles.toJson(
             node,
             protect = ::protect,
             tune = ir.meelano.vpn.data.AppSettings.tuneFor(node),
             dialAddress = dialAddress,
-            dnsProvider = ir.meelano.vpn.data.AppSettings.dnsProvider,
+            dnsProvider = ir.meelano.vpn.data.AdaptiveRoutes.dnsProvider(
+                ir.meelano.vpn.data.AppSettings.dnsProvider, android.os.SystemClock.elapsedRealtime()),
         )
+    }
 
     override suspend fun orderCandidates(nodes: List<FeedNode>): List<FeedNode> = withContext(Dispatchers.IO) {
         if (!CoreApi.LINKED || nodes.size < 2) return@withContext nodes
@@ -789,7 +801,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 }
             }
         }
-        raced ?: nodes
+        ir.meelano.vpn.data.AdaptiveRoutes.order(raced ?: nodes, android.os.SystemClock.elapsedRealtime())
     }
 
     override suspend fun startProxy(spec: TunnelSpec) {
@@ -804,7 +816,26 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
     override suspend fun onTunnelUp() = CoreApi.tunnelUp(this)
     override suspend fun verifyTunnel(): TunnelProbe.Result {
         val token = ir.meelano.vpn.data.SmartMeasurements.token()
-        return tunnelProbe.run().copy(measurementGeneration = token)
+        val result = tunnelProbe.run().copy(measurementGeneration = token)
+        val routeToken = ir.meelano.vpn.data.AdaptiveRoutes.token()
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (result.usable && token == ir.meelano.vpn.data.SmartMeasurements.token() &&
+            ir.meelano.vpn.data.AppSettings.dnsProvider == "auto" &&
+            (dnsProbeGeneration != routeToken || now - lastDnsProbeAt >= 120_000)) {
+            dnsProbeGeneration = routeToken
+            lastDnsProbeAt = now
+            kotlinx.coroutines.coroutineScope {
+                val jobs = listOf("cloudflare", "google").map { provider ->
+                    async { provider to adaptiveDnsProbe.measure(provider) }
+                }
+                val measured = jobs.map { it.await() }.filter { it.second != null }
+                if (token == ir.meelano.vpn.data.SmartMeasurements.token()) {
+                    ir.meelano.vpn.data.AdaptiveRoutes.chooseDns(measured.associate { it.first to it.second!! },
+                        android.os.SystemClock.elapsedRealtime(), routeToken)
+                }
+            }
+        }
+        return result
     }
     override fun isTunnelAlive(): Boolean = CoreApi.alive()
     override fun rxBytes(): Long = engineRx()
