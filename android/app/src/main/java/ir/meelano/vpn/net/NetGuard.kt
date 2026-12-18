@@ -75,16 +75,7 @@ object NetGuard {
     var socketProtect: (java.net.Socket) -> Boolean = { true }
 
     private fun protectedSocketFactory(): javax.net.SocketFactory = object : javax.net.SocketFactory() {
-        private fun protectedSocket(): java.net.Socket {
-            val socket = java.net.Socket()
-            try {
-                if (!socketProtect(socket)) throw java.io.IOException("socket_protection_failed")
-                return socket
-            } catch (e: Exception) {
-                runCatching { socket.close() }
-                throw e
-            }
-        }
+        private fun protectedSocket(): java.net.Socket = ProtectedSockets.create(socketProtect)
         override fun createSocket(): java.net.Socket = protectedSocket()
         override fun createSocket(host: String, port: Int): java.net.Socket =
             protectedSocket().also {
@@ -256,7 +247,15 @@ object NetGuard {
         }
 
     private suspend fun List<kotlinx.coroutines.Deferred<Long>>.awaitAllSafe(capMs: Long): List<Long> =
-        map { runCatching { withTimeoutOrNull(capMs) { it.await() } ?: -1L }.getOrDefault(-1L) }
+        map { job ->
+            try {
+                withTimeoutOrNull(capMs) { job.await() } ?: -1L
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                -1L
+            }
+        }
 
     private fun probeOneWithRetry(host: String, port: Int, timeoutMs: Int): Long {
         val first = probeOne(host, port, timeoutMs)
@@ -267,7 +266,7 @@ object NetGuard {
         if (host.isBlank() || port !in 1..65535) return -1L
         val t0 = System.nanoTime()
         return runCatching {
-            Socket().use { s ->
+            ProtectedSockets.create(socketProtect).use { s ->
                 s.connect(InetSocketAddress(host, port), timeoutMs)
                 // RTT of a completed handshake is the honest floor for "this node is near you"
                 ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
@@ -289,7 +288,7 @@ object NetGuard {
         if (host.isBlank() || port !in 1..65535) return -1L
         val t0 = System.nanoTime()
         return runCatching {
-            Socket().use { raw ->
+            ProtectedSockets.create(socketProtect).use { raw ->
                 raw.connect(InetSocketAddress(host, port), timeoutMs)
                 // SSLSocketFactory.createSocket is declared to return Socket (inherited from
                 // SocketFactory); the TLS knobs we need live on SSLSocket, so the cast is the point.
@@ -299,9 +298,13 @@ object NetGuard {
                 ssl.use { s ->
                     s.soTimeout = timeoutMs
                     val p: SSLParameters = s.sslParameters
-                    p.serverNames = mutableListOf(
-                        javax.net.ssl.SNIHostName(sni.ifBlank { host })
-                    )
+                    val identity = sni.ifBlank { host }
+                    // SNI is a DNS hostname, not an IP literal. Hostname verification still runs
+                    // for both names and IPs against the identity passed to createSocket above.
+                    if (!identity.contains(':') && !IP.matches(identity)) {
+                        p.serverNames = mutableListOf(javax.net.ssl.SNIHostName(identity))
+                    }
+                    p.endpointIdentificationAlgorithm = "HTTPS"
                     if (alpn != null && android.os.Build.VERSION.SDK_INT >= 29) {
                         p.applicationProtocols = alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray()
                     }
@@ -334,9 +337,17 @@ object NetGuard {
                 }
             }
             val cap = ProbePolicy.awaitCapMs(tcpTimeout) * 2 + tlsTimeout
-            jobs.map { runCatching { withTimeoutOrNull(cap) { it.await() } }.getOrNull() }
+            jobs.map { job ->
+                try {
+                    withTimeoutOrNull(cap) { job.await() }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
-        if (out.isEmpty()) return BlockReport()
+        if (out.isEmpty() || rtts.isEmpty()) return BlockReport()
         val ok = rtts.count { it > 0 }
         val tlsOk = tls.count { it > 0 }
         val sorted = rtts.filter { it > 0 }.sorted()
