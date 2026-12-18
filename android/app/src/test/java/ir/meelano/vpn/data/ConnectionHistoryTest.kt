@@ -32,7 +32,8 @@ class ConnectionHistoryTest {
         val history = ConnectionHistory(maxAgeMs = 100)
         history.add("node-0001", true, 12, 100)
         assertTrue(history.snapshot(199).isNotEmpty())
-        assertTrue(history.snapshot(200).isEmpty())
+        assertTrue(history.snapshot(200).isNotEmpty()) // exact retention boundary is inclusive
+        assertTrue(history.snapshot(201).isEmpty())
         assertTrue(history.snapshot(50).isEmpty())
         assertTrue(history.add("node-0002", true, 5, 50))
         assertEquals(listOf("node-0002"), history.snapshot(50).map { it.nodeId })
