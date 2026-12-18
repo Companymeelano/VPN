@@ -8,6 +8,7 @@ internal class HealthHistoryFiles(private val directory: File) {
     private val names = listOf(
         "node-health.tsv", "node-health.tsv.tmp",
         "node-health-tunnel-v2.tsv", "node-health-tunnel-v2.tsv.tmp",
+        "connection-history-v1.tsv", "connection-history-v1.tsv.tmp",
     )
 
     fun deleteAll(): Boolean {

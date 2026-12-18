@@ -171,6 +171,12 @@ class ServerFeedRepository(
     private val health = NodeHealthLedger().apply {
         runCatching { if (healthFile.isFile) restore(healthFile.readText()) }
     }
+    private val historyFile = File(filesDir, "connection-history-v1.tsv")
+    private val connectionHistory = ConnectionHistory().apply {
+        runCatching { if (historyFile.isFile) restore(historyFile.readText(), System.currentTimeMillis()) }
+    }
+    private val _connectionHistory = MutableStateFlow(connectionHistory.snapshot(System.currentTimeMillis()))
+    internal val localConnectionHistory: StateFlow<List<ConnectionHistory.Event>> = _connectionHistory
     private val healthWriteMutex = Mutex()
     private val healthEpoch = HealthHistoryEpoch()
     private val healthFiles = HealthHistoryFiles(filesDir)
@@ -889,13 +895,20 @@ class ServerFeedRepository(
     fun reportResult(nodeId: String, ok: Boolean, latencyMs: Long, error: String? = null) {
         // All history mutations and file writes share one lock with erasure. A queued result
         // from before an erase cannot recreate the deleted file afterwards.
-        if (AppSettings.feedback) {
+        val pathEvidence = AdaptiveRoutes.isProtocolEvidence(ok, error)
+        if (AppSettings.feedback && pathEvidence) {
             val epoch = healthEpoch.capture()
             appScope.launch {
                 healthWriteMutex.withLock {
                     if (!healthEpoch.isCurrent(epoch) || !AppSettings.feedback) return@withLock
-                    health.record(nodeId, ok, latencyMs)
+                    val observedAt = System.currentTimeMillis()
+                    health.record(nodeId, ok, latencyMs, observedAt)
                     refreshHealthInMemory(nodeId)
+                    if (AdaptiveRoutes.isProtocolEvidence(ok, error) &&
+                        connectionHistory.add(nodeId, ok, latencyMs.takeIf { ok }, observedAt)) {
+                        _connectionHistory.value = connectionHistory.snapshot(observedAt)
+                        persistHistory()
+                    }
                     runCatching {
                         val temp = File(filesDir, "node-health-tunnel-v2.tsv.tmp")
                         temp.writeText(health.encode())
@@ -907,7 +920,7 @@ class ServerFeedRepository(
         }
 
         // Legacy feedback transport is intentionally unreachable in direct-only mode.
-        if (!AppSettings.feedback || AppSettings.feedMode == AppSettings.FEED_DIRECT) return
+        if (!AppSettings.feedback || !pathEvidence || AppSettings.feedMode == AppSettings.FEED_DIRECT) return
         ensureReporting()
         reportChannel.trySend(Report(nodeId, ok, latencyMs, error))
     }
@@ -922,6 +935,8 @@ class ServerFeedRepository(
             healthWriteMutex.withLock {
                 if (!healthFiles.deleteAll()) return@withLock false
                 health.clear()
+                connectionHistory.clear()
+                _connectionHistory.value = emptyList()
                 fun clear(list: List<FeedNode>): List<FeedNode> = list.map { node ->
                     if (node.tunnelObservedAtMs == 0L) node else node.copy(
                         tunnelReliability = null, tunnelSamples = 0, tunnelObservedAtMs = 0,
@@ -937,6 +952,16 @@ class ServerFeedRepository(
                 true
             }
         }
+    }
+
+    /** Atomic private-file update; caller holds healthWriteMutex and has checked the erase epoch. */
+    private fun persistHistory() {
+        runCatching {
+            val temp = File(filesDir, "connection-history-v1.tsv.tmp")
+            temp.writeText(connectionHistory.encode())
+            if (!temp.renameTo(historyFile)) historyFile.writeText(temp.readText())
+            temp.delete()
+        }.onFailure { Log.d(TAG, "local history write skipped") }
     }
 
     private fun refreshHealthInMemory(nodeId: String) {

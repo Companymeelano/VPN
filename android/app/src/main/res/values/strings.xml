@@ -168,7 +168,7 @@
     <string name="set_update">بروزرسانی خودکار</string>
     <string name="set_update_body">فایل نسخه را چک کن و موقع Wi‑Fi خودش نصب کند.</string>
     <string name="set_feedback">سابقهٔ سلامت روی گوشی</string>
-    <string name="set_feedback_body">شناسهٔ مستعار سرور، شمار موفق و ناموفق، میانگین زمان و زمان آخرین ثبت روی گوشی نگهداری می‌شود. این شناسه ممکن است به کانفیگ شناخته‌شده مرتبط شود؛ در حالت منابع مستقیم گزارشی ارسال نمی‌شود.</string>
+    <string name="set_feedback_body">شناسهٔ مستعار سرور، شمار موفق و ناموفق، میانگین زمان و زمان آخرین ثبت روی گوشی نگهداری می‌شود. این شناسه ممکن است به کانفیگ شناخته‌شده مرتبط شود؛ در حالت خاموش دادهٔ تازه ثبت نمی‌شود و در منابع مستقیم گزارشی ارسال نمی‌شود.</string>
     <string name="health_clear">پاک‌کردن سابقهٔ سلامت</string>
     <string name="health_clear_confirm">تأیید پاک‌کردن سابقه</string>
     <string name="health_clear_cancel">انصراف</string>
@@ -317,4 +317,13 @@
     <string name="dna_degraded">نشانهٔ افت در پاسخ‌های اخیر؛ علت می‌تواند مسیر، سرور یا مقصد آزمون باشد.</string>
     <string name="dna_unknown">دادهٔ معتبر و تازه برای این نوع شبکه موجود نیست.</string>
     <string name="radar_open">بازکردن رادار شبکه Aurora</string>
+    <string name="history_title">تاریخچهٔ سلامت اتصال</string>
+    <string name="history_open">نمایش تاریخچه</string>
+    <string name="history_back_to_diagnostics">بازگشت به عیب‌یابی</string>
+    <string name="history_local_only">تا ۱۰۰ رویداد معتبرِ ۷ روز اخیر؛ خط زمانی فقط روی این دستگاه است و در گزارش کپی/اشتراک قرار نمی‌گیرد. تنظیم سابقهٔ سلامت ممکن است آمار خلاصه را طبق منبع فید ارسال کند.</string>
+    <string name="history_paused">ثبت سابقه خاموش است؛ رویداد تازه ثبت نمی‌شود. موارد قبلی تا ۷ روز باقی می‌مانند یا با پاک‌کردن سابقه حذف می‌شوند.</string>
+    <string name="history_empty">هنوز نتیجهٔ معتبر اتصال برای نمایش ثبت نشده است.</string>
+    <string name="history_success">تونل پس از بررسی قابل استفاده بود</string>
+    <string name="history_failure">بررسی مسیر تونل ناموفق بود</string>
+    <string name="history_unknown_node">مسیر دیگر در فهرست فعلی نیست</string>
 </resources>

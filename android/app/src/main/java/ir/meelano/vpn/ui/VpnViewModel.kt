@@ -55,6 +55,7 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     val traffic: StateFlow<Traffic> = MeelanoVpnService.traffic
     val pathQuality = MeelanoVpnService.pathQuality
     val networkType = MeelanoVpnService.networkType
+    internal val localConnectionHistory = repo.localConnectionHistory
     val trace: StateFlow<ir.meelano.vpn.vpn.TrafficTrace> = MeelanoVpnService.trace
     val updateState: StateFlow<UpdateManager.State> = updates.state
 

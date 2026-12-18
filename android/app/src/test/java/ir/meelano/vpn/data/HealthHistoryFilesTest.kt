@@ -12,7 +12,7 @@ class HealthHistoryFilesTest {
 
     @Test fun deletesBothHistoryFormatsButNotVipOrFeed() {
         val dir = temp.newFolder()
-        val paths = listOf("node-health.tsv", "node-health.tsv.tmp", "node-health-tunnel-v2.tsv", "node-health-tunnel-v2.tsv.tmp")
+        val paths = listOf("node-health.tsv", "node-health.tsv.tmp", "node-health-tunnel-v2.tsv", "node-health-tunnel-v2.tsv.tmp", "connection-history-v1.tsv", "connection-history-v1.tsv.tmp")
         paths.forEach { File(dir, it).writeText("private") }
         val vip = File(dir, "vip_local.txt").apply { writeText("preserve") }
         val feed = File(dir, "free.json").apply { writeText("preserve") }
