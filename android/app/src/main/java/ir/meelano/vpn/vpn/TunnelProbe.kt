@@ -40,7 +40,7 @@ class TunnelProbe(
         val reached: Boolean get() = status != null
     }
 
-    data class Result(val checks: List<Check>) {
+    data class Result(val checks: List<Check>, val measurementGeneration: Long? = null) {
         private fun ok(id: String): Boolean {
             val endpoint = ENDPOINTS.first { it.id == id }
             return checks.firstOrNull { it.id == id }?.status == endpoint.expectedStatus

@@ -193,14 +193,15 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             onConnected = { node, probe ->
                 qualityTracker.clear()
                 _pathQuality.value = qualityTracker.add(probe)
-                if (ir.meelano.vpn.data.AppSettings.feedback) {
+                val measurementToken = probe.measurementGeneration
+                if (measurementToken != null && ir.meelano.vpn.data.AppSettings.feedback) {
                     // Same endpoint and verified response, never TCP/feed latency or round failure.
                     probe.checks.firstOrNull { it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0 }
                         ?.let { check ->
                             ir.meelano.vpn.data.NetworkCost.latency(check.latencyMs.toDouble())?.let { cost ->
                                 ir.meelano.vpn.data.SmartMeasurements.record(node.id, mapOf(
                                     ir.meelano.vpn.data.NetworkCost.Metric.LATENCY to
-                                        ir.meelano.vpn.data.NetworkCost.Observation(cost, System.currentTimeMillis())))
+                                        ir.meelano.vpn.data.NetworkCost.Observation(cost, System.currentTimeMillis())), measurementToken)
                             }
                         }
                 }
@@ -791,7 +792,10 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
     }
 
     override suspend fun onTunnelUp() = CoreApi.tunnelUp(this)
-    override suspend fun verifyTunnel(): TunnelProbe.Result = tunnelProbe.run()
+    override suspend fun verifyTunnel(): TunnelProbe.Result {
+        val token = ir.meelano.vpn.data.SmartMeasurements.token()
+        return tunnelProbe.run().copy(measurementGeneration = token)
+    }
     override fun isTunnelAlive(): Boolean = CoreApi.alive()
     override fun rxBytes(): Long = engineRx()
     override fun txBytes(): Long = engineTx()

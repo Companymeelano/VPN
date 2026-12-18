@@ -42,13 +42,13 @@ class SmartSelectionTest {
             mapOf(a.id to full(.5), b.id to full(.5)), 1000).ordered)
         assertTrue(SmartSelection.rank(emptyList(), emptyMap(), 1000).ordered.isEmpty())
     }
-    @Test fun storeMergesMetricsCopiesInputAndClears() {
+    @Test fun storeReplacesWindowsCopiesInputAndClears() {
         SmartMeasurements.clear()
         val input = mutableMapOf(NetworkCost.Metric.LATENCY to NetworkCost.Observation(.2, 1000))
-        SmartMeasurements.record(a.id, input)
+        SmartMeasurements.record(a.id, input, SmartMeasurements.token())
         input.clear()
-        SmartMeasurements.record(a.id, mapOf(NetworkCost.Metric.JITTER to NetworkCost.Observation(.3, 1000)))
-        assertEquals(2, SmartMeasurements.snapshot().getValue(a.id).size)
+        SmartMeasurements.record(a.id, mapOf(NetworkCost.Metric.JITTER to NetworkCost.Observation(.3, 1000)), SmartMeasurements.token())
+        assertEquals(1, SmartMeasurements.snapshot().getValue(a.id).size)
         SmartMeasurements.clear()
         assertTrue(SmartMeasurements.snapshot().isEmpty())
     }
@@ -70,6 +70,30 @@ class SmartSelectionTest {
             }
             assertEquals(expected, SmartSelection.rank(nodes, observations, 1000, 100).ordered)
         }
+    }
+
+    @Test fun networkChangeRejectsInflightWindow() {
+        SmartMeasurements.clear()
+        val previousNetwork = SmartMeasurements.token()
+        SmartMeasurements.clear()
+        assertFalse(SmartMeasurements.record(a.id, full(.1), previousNetwork))
+        assertTrue(SmartMeasurements.snapshot().isEmpty())
+    }
+
+    @Test fun olderWindowCannotOverwriteNewResult() {
+        SmartMeasurements.clear()
+        val token = SmartMeasurements.token()
+        assertTrue(SmartMeasurements.record(a.id, full(.8, 1000), token))
+        assertFalse(SmartMeasurements.record(a.id, full(.1, 999), token))
+        assertEquals(.8, SmartMeasurements.snapshot().getValue(a.id).values.first().cost, 0.0)
+        SmartMeasurements.clear()
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun cannotCombineDifferentMeasurementWindows() {
+        SmartMeasurements.clear()
+        SmartMeasurements.record(a.id, full(.1) + (NetworkCost.Metric.JITTER to
+            NetworkCost.Observation(.1, 999)), SmartMeasurements.token())
     }
 
 }

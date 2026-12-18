@@ -55,15 +55,31 @@ object SmartSelection {
 object SmartMeasurements {
     private val measurements = LinkedHashMap<String, Map<NetworkCost.Metric, NetworkCost.Observation>>()
 
-    @Synchronized fun record(nodeId: String, samples: Map<NetworkCost.Metric, NetworkCost.Observation>) {
+    private var generation = 0L
+    @Synchronized fun token(): Long = generation
+
+    /** Replace one measurement window atomically; never combine unrelated partial windows. */
+    @Synchronized fun record(
+        nodeId: String,
+        samples: Map<NetworkCost.Metric, NetworkCost.Observation>,
+        expectedGeneration: Long,
+    ): Boolean {
+        if (expectedGeneration != generation) return false
         require(nodeId.matches(Regex("[a-zA-Z0-9_-]{8,64}")))
+        require(samples.isNotEmpty())
         require(samples.values.all { it.cost.isFinite() && it.cost in 0.0..1.0 && it.observedAtMs >= 0 })
-        val previous = measurements.remove(nodeId).orEmpty()
-        measurements[nodeId] = previous + samples.toMap()
+        require(samples.values.map { it.observedAtMs }.distinct().size == 1) {
+            "Measurements must share one completed measurement window"
+        }
+        val previousTime = measurements[nodeId]?.values?.firstOrNull()?.observedAtMs
+        if (previousTime != null && samples.values.first().observedAtMs < previousTime) return false
+        measurements.remove(nodeId)
+        measurements[nodeId] = samples.toMap()
         while (measurements.size > 256) measurements.remove(measurements.keys.first())
+        return true
     }
 
-    @Synchronized fun clear() = measurements.clear()
+    @Synchronized fun clear() { generation++; measurements.clear() }
     @Synchronized fun snapshot(): Map<String, Map<NetworkCost.Metric, NetworkCost.Observation>> =
         measurements.mapValues { it.value.toMap() }
 
