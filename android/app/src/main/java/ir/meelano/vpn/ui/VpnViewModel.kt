@@ -86,7 +86,7 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ranked, dialable candidates for auto mode - one comparator shared by the tap and the ladder. */
     private fun rankedCandidates(): List<FeedNode> =
-        (vip.value + free.value + proxies.value)
+        ir.meelano.vpn.data.SmartMeasurements.rank((vip.value + free.value + proxies.value)
             .filter { it.samples >= 0 && it.isUsable }
             .filter { it.proto in ir.meelano.vpn.data.DirectFeed.TUNNEL_PROTOS }
             .sortedWith(
@@ -98,7 +98,7 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
                     .thenBy { it.latencyMs ?: Long.MAX_VALUE }
                     .thenByDescending { it.tier == "vip" }
                     .thenBy { it.slot }
-            )
+            )).ordered
 
     fun toggle() {
         val p = phase.value

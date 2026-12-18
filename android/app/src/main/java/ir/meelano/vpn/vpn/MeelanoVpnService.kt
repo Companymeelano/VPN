@@ -193,6 +193,17 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             onConnected = { node, probe ->
                 qualityTracker.clear()
                 _pathQuality.value = qualityTracker.add(probe)
+                if (ir.meelano.vpn.data.AppSettings.feedback) {
+                    // Same endpoint and verified response, never TCP/feed latency or round failure.
+                    probe.checks.firstOrNull { it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0 }
+                        ?.let { check ->
+                            ir.meelano.vpn.data.NetworkCost.latency(check.latencyMs.toDouble())?.let { cost ->
+                                ir.meelano.vpn.data.SmartMeasurements.record(node.id, mapOf(
+                                    ir.meelano.vpn.data.NetworkCost.Metric.LATENCY to
+                                        ir.meelano.vpn.data.NetworkCost.Observation(cost, System.currentTimeMillis())))
+                            }
+                        }
+                }
                 FeedHolder.pendingConnectId = node.id
                 Prefs.setActiveId(this, node.id)
                 ActiveNodeCache.save(this, node)
@@ -568,6 +579,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 underlyingNetworks -= network
             }
             newPrimary = underlyingNetworks.firstOrNull()
+            if (oldPrimary != newPrimary) ir.meelano.vpn.data.SmartMeasurements.clear()
             _networkType.value = newPrimary?.let { connectivity?.getNetworkCapabilities(it) }
                 ?.let(::networkKind) ?: "unknown"
             // Tell the platform what this tunnel stands on, every time that changes. null is the

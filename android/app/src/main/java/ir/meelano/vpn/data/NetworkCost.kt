@@ -54,8 +54,10 @@ object NetworkCost {
                 coverage += weight
             }
         }
-        return Result(if (missing.isEmpty()) known else null, known,
-            (known + 1.0 - coverage).coerceIn(known, 1.0), coverage.coerceIn(0.0, 1.0), missing)
+        val lower = known.coerceIn(0.0, 1.0)
+        val measured = coverage.coerceIn(0.0, 1.0)
+        return Result(if (missing.isEmpty()) lower else null, lower,
+            (lower + 1.0 - measured).coerceIn(lower, 1.0), measured, missing.toSet())
     }
 
     /** Linear bounded costs. Throughput and success ratio invert because more is better. */

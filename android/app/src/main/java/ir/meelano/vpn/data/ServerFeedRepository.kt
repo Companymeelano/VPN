@@ -915,6 +915,7 @@ class ServerFeedRepository(
     /** Erase current and legacy local health ledgers; does not touch subscriptions or settings. */
     suspend fun clearHealthHistory(): Boolean {
         healthEpoch.invalidate()
+        SmartMeasurements.clear()
         return withContext(Dispatchers.IO) {
             healthWriteMutex.withLock {
                 if (!healthFiles.deleteAll()) return@withLock false

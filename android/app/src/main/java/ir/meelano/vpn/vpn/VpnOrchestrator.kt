@@ -109,13 +109,14 @@ class VpnOrchestrator(
         require(distinct.isNotEmpty()) { "no_supported_candidates" }
         val now = System.currentTimeMillis()
         val warm = distinct.filter { (cooledUntil[it.id] ?: 0L) <= now }.ifEmpty { distinct }
-        val ordered = if (reorder) try {
+        val fallbackOrder = if (reorder) try {
             engine.orderCandidates(warm)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             warm
         } else warm
+        val ordered = if (reorder) ir.meelano.vpn.data.SmartMeasurements.rank(fallbackOrder).ordered else fallbackOrder
         var last: Throwable = IllegalStateException("all_candidates_failed")
 
         for ((index, node) in ordered.withIndex()) {
