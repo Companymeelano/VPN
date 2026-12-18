@@ -59,7 +59,7 @@ struct SettingsView: View {
             }
 
             Section("درباره") {
-                infoRow("نسخه", value: "2.6.0 (206000)")
+                infoRow("نسخه", value: "\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "—") (\(Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "—"))")
                 infoRow("هسته", value: XrayEngine.describe())
                 Text("برای نصب روی آیفون، اپ باید با گواهی اپل امضا شود (TestFlight). جزئیات: docs/IOS-BUILD.md")
                     .font(.caption)

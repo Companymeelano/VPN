@@ -19,6 +19,7 @@ final class AppModel: ObservableObject {
     @Published var isBusy = false
     @Published var prefersDark = true
     @Published var diagnostics: [String: String] = [:]
+    @Published var connectionHistory: [ConnectionHistory.Event] = []
 
     let tunnel = TunnelManager()
 
@@ -37,6 +38,7 @@ final class AppModel: ObservableObject {
         nodes = SharedStore.loadNodes()
         selectedId = SharedStore.selectedId
         statusLine = SharedStore.statusText.nilIfBlank ?? "آماده"
+        refreshConnectionHistory()
         Task {
             await tunnel.prepare()
             await refreshFeed(force: false)
@@ -127,6 +129,8 @@ final class AppModel: ObservableObject {
     func toggleConnection() async {
         if connected {
             tunnel.disconnect()
+            ConnectionHistoryStore.record(connected: false)
+            refreshConnectionHistory()
             statusLine = "قطع شد"
             refreshStatus()
         } else {
@@ -161,6 +165,15 @@ final class AppModel: ObservableObject {
         if let err = tunnel.lastError {
             statusLine = err
         }
+    }
+
+    func refreshConnectionHistory() {
+        connectionHistory = ConnectionHistoryStore.load().visible(now: Int64(Date().timeIntervalSince1970))
+    }
+
+    func clearConnectionHistory() {
+        ConnectionHistoryStore.clear()
+        connectionHistory = []
     }
 
     /// Pull the extension's live diagnostics card; used by the diagnostics screen.

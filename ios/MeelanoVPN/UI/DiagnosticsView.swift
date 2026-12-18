@@ -5,6 +5,7 @@ import SwiftUI
 struct DiagnosticsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.palette) private var palette
+    @State private var confirmingHistoryClear = false
 
     var body: some View {
         List {
@@ -22,6 +23,36 @@ struct DiagnosticsView: View {
                 ForEach(model.diagnostics.sorted(by: { $0.key < $1.key }), id: \.key) { key, value in
                     row(key, value)
                 }
+            }
+
+            Section {
+                if model.connectionHistory.isEmpty {
+                    Text("هنوز رویدادی ثبت نشده است")
+                        .font(.footnote)
+                        .foregroundColor(palette.faintC)
+                } else {
+                    ForEach(model.connectionHistory.reversed()) { event in
+                        HStack(spacing: 10) {
+                            Image(systemName: event.connected ? "checkmark.circle.fill" : "minus.circle")
+                                .foregroundColor(event.connected ? palette.accentC : palette.mutedC)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(event.connected ? "اتصال برقرار شد" : "اتصال قطع شد")
+                                    .foregroundColor(palette.textC)
+                                Text(Self.dateLabel(event.timestamp) + (event.latencyMs.map { " · \($0) ms" } ?? ""))
+                                    .font(.caption)
+                                    .foregroundColor(palette.faintC)
+                            }
+                        }
+                        .padding(.vertical, 2)
+                    }
+                    Button("پاک‌کردن سابقهٔ محلی", role: .destructive) {
+                        confirmingHistoryClear = true
+                    }
+                }
+            } header: {
+                Text("سابقهٔ محلیِ اتصال")
+            } footer: {
+                Text("حداکثر ۱۰۰ رویداد تا ۷ روز نگه‌داری می‌شود؛ نام و نشانی سرور یا شبکه ثبت نمی‌شود.")
             }
 
             Section {
@@ -47,9 +78,22 @@ struct DiagnosticsView: View {
         }
         .navigationTitle("عیب‌یابی")
         .navigationBarTitleDisplayMode(.inline)
+        .confirmationDialog("سابقهٔ اتصال از این دستگاه پاک شود؟", isPresented: $confirmingHistoryClear, titleVisibility: .visible) {
+            Button("پاک‌کردن سابقه", role: .destructive) { model.clearConnectionHistory() }
+            Button("انصراف", role: .cancel) {}
+        }
         .onAppear {
+            model.refreshConnectionHistory()
             Task { await model.loadDiagnostics() }
         }
+    }
+
+    private static func dateLabel(_ timestamp: Int64) -> String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "fa_IR")
+        formatter.dateStyle = .short
+        formatter.timeStyle = .short
+        return formatter.string(from: Date(timeIntervalSince1970: TimeInterval(timestamp)))
     }
 
     private func row(_ title: String, _ value: String) -> some View {

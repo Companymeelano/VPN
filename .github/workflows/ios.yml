@@ -163,10 +163,9 @@ jobs:
           test -d "$app/PlugIns/MeelanoVPNTunnel.appex"
           rm -rf Payload && mkdir Payload
           cp -R "$app" Payload/
-          name="meelano-ios-${{ github.ref_name }}-unsigned.ipa"
-          if [[ "${{ github.ref }}" != refs/tags/* ]]; then
-            name="meelano-ios-2.6.0-206000-unsigned.ipa"
-          fi
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
+          name="meelano-ios-${version}-${build}-unsigned.ipa"
           zip -qry "$name" Payload
           shasum -a 256 "$name" | awk '{print "sha256=" $1}' >> "$GITHUB_OUTPUT"
           echo "ipa=$name" >> "$GITHUB_OUTPUT"
