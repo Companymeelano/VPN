@@ -25,7 +25,7 @@ class ConnectionHistoryTest {
         assertFalse(history.add("node-0001", false, null, 10))
         assertFalse(history.add("node-0001", false, null, 9))
         assertTrue(history.add("node-0002", false, null, 9)) // wall-clock rollback clears ambiguous future history
-        assertEquals(listOf("node-0001", "node-0002"), history.snapshot(9).map { it.nodeId })
+        assertEquals(listOf("node-0002"), history.snapshot(9).map { it.nodeId })
     }
 
     @Test fun ageWindowAndClockRollbackFailClosed() {
