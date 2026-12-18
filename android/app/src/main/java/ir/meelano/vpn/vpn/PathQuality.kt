@@ -25,7 +25,9 @@ class PathQualityTracker(private val maxRounds: Int = 12) {
         return PathQuality(
             rounds = observations.size,
             failedRounds = observations.count { !it.first },
-            latencyMs = times.lastOrNull(),
+            // Do not present a previous round's latency as a fresh observation after this
+            // endpoint fails, even if another endpoint kept the tunnel usable.
+            latencyMs = observations.lastOrNull()?.second,
             variationMs = changes.takeIf { it.isNotEmpty() }?.let { it.sum() / it.size },
         )
     }

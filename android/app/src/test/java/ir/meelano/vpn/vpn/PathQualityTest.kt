@@ -12,7 +12,8 @@ class PathQualityTest {
     @Test fun variationUsesSameEndpointAndFailuresAreRoundBased() {
         val t = PathQualityTracker()
         assertNull(t.add(result(204, 100)).variationMs)
-        t.add(result(null, 1, 204)) // Different endpoint is not comparable latency.
+        val missing = t.add(result(null, 1, 204)) // Different endpoint is not comparable latency.
+        assertNull(missing.latencyMs)
         val q = t.add(result(204, 160))
         assertEquals(60L, q.variationMs!!)
         assertEquals(0, q.failedRounds)

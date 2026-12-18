@@ -119,9 +119,10 @@ class VpnOrchestrator(
         var last: Throwable = IllegalStateException("all_candidates_failed")
 
         for ((index, node) in ordered.withIndex()) {
-            if (generation.get() != mine) throw CancellationException("superseded")
+            ensureCurrentAttempt(generation, mine)
             try {
-                val probe = startOne(node, index, ordered.size)
+                val probe = startOne(node, index, ordered.size, mine)
+                ensureCurrentAttempt(generation, mine)
                 cooledUntil.remove(node.id)
                 onResult(node, true, probe.latencyMs, null)
                 onConnected(node, probe)
@@ -131,6 +132,7 @@ class VpnOrchestrator(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Throwable) {
+                ensureCurrentAttempt(generation, mine)
                 last = error
                 val reason = error.message ?: "candidate_failed"
                 val cool = if (reason.contains("platform_blocked")) PLATFORM_COOLDOWN_MS else FAILURE_COOLDOWN_MS
@@ -145,7 +147,7 @@ class VpnOrchestrator(
         throw IllegalStateException("all_candidates_failed:${last.message ?: "unknown"}", last)
     }
 
-    private suspend fun startOne(node: FeedNode, index: Int, total: Int): TunnelProbe.Result {
+    private suspend fun startOne(node: FeedNode, index: Int, total: Int, mine: Long): TunnelProbe.Result {
         val offset = (index.toFloat() / total.coerceAtLeast(1)) * 0.25f
         state.value = ConnectPhase.WritingProfile(0.08f + offset)
         val profileDir = File(context.cacheDir, "profile").apply { mkdirs() }
@@ -165,6 +167,7 @@ class VpnOrchestrator(
             TunnelSpec(node, file.absolutePath)
         }
 
+        ensureCurrentAttempt(generation, mine)
         // The old warning («do not pre-resolve with InetAddress») stays true in spirit: a *system*
         // lookup would enter the intentionally dead kill-switch TUN during failover. SmartResolver's
         // sockets are protected and bypass that TUN — resolution is now the fix, not the trap.
@@ -172,6 +175,7 @@ class VpnOrchestrator(
 
         state.value = ConnectPhase.Handshake(0.48f + offset)
         engine.startProxy(spec)
+        ensureCurrentAttempt(generation, mine)
 
         state.value = ConnectPhase.TunnelUp(0.68f + offset)
         val next = builderFor(spec).establish() ?: error("establish_returned_null")
@@ -180,6 +184,7 @@ class VpnOrchestrator(
         // ParcelFileDescriptor.fd is the public Android API. Reflecting FileDescriptor.descriptor is a
         // hidden-API violation and fails on hardened ROMs.
         try {
+            ensureCurrentAttempt(generation, mine)
             engine.attachTunnelFd(next.fd)
         } finally {
             // establish() has already replaced the system VPN; never leak the superseded descriptor,
@@ -191,6 +196,7 @@ class VpnOrchestrator(
         engine.onTunnelUp()
         delay(PROBE_SETTLE_MS)
         val probe = engine.verifyTunnel()
+        ensureCurrentAttempt(generation, mine)
         // Never mark a captive portal or unexpected HTTP response as a successful tunnel.
         // The summary contains only whitelisted error categories and status codes, no addresses.
         if (probe.dead) error("${probe.reason}:${probe.failureSummary}")
@@ -210,7 +216,7 @@ class VpnOrchestrator(
                 } catch (_: Exception) {
                     null
                 }
-                if (generation.get() != mine) return@launch
+                ensureCurrentAttempt(generation, mine)
                 if (result != null) onHealthProbe(result)
                 if (result != null && result.usable && engine.isTunnelAlive()) {
                     consecutiveFailures = 0
