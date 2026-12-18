@@ -82,7 +82,7 @@ fun DiagnosticsSheet(
     val node = vm.activeNode ?: vm.bestAuto()
     val error = (phase as? ConnectPhase.Failed)?.reason ?: ""
     val report = remember(error, traffic, node, usableCount, feedError, feedNotes, feedDiagnostics,
-        AppSettings.lastBlockReport, AppSettings.regime, AppSettings.mtu) {
+        AppSettings.lastBlockReport, AppSettings.regime, AppSettings.mtu, AppSettings.dnsProvider) {
         Diagnostics.render(
             Diagnostics.Input(
                 versionName = BuildConfig.VERSION_NAME,
@@ -97,7 +97,7 @@ fun DiagnosticsSheet(
                 fragmentAuto = AppSettings.fragmentAuto,
                 muxEnabled = AppSettings.muxEnabled,
                 killSwitch = AppSettings.killSwitch,
-                secureDns = BuildConfig.CORE_ENGINE == "xray",
+                dnsProvider = AppSettings.dnsProvider,
                 nodeLabel = node?.name ?: "",
                 nodeGrade = node?.grade ?: "",
                 nodeLatencyMs = node?.latencyMs ?: -1L,

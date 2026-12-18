@@ -35,7 +35,7 @@ object Diagnostics {
         val fragmentAuto: Boolean = false,
         val muxEnabled: Boolean = false,
         val killSwitch: Boolean = false,
-        val secureDns: Boolean = false,
+        val dnsProvider: String = "auto",
         /** the *masked* label from the feed ("M•A | DE"), never the upstream name - see namePolicy */
         val nodeLabel: String = "",
         val nodeGrade: String = "",
@@ -84,7 +84,14 @@ object Diagnostics {
         line(sb, "قطعه‌بندی", if (i.fragmentAuto) "خودکار" else "دستی")
         line(sb, "MUX", onOff(i.muxEnabled))
         line(sb, "Kill-switch", onOff(i.killSwitch))
-        line(sb, "DNS امن", onOff(i.secureDns))
+        val dnsLabel = when (i.dnsProvider) {
+            "cloudflare" -> "کلادفلر"
+            "google" -> "گوگل"
+            "auto" -> "خودکار"
+            else -> "نامشخص"
+        }
+        line(sb, "تنظیم DNS", dnsLabel)
+        line(sb, "آزمون نشت DNS", "انجام نشده؛ تنظیم DNS اثبات نبود نشت نیست")
         line(sb, "فید", "${i.feedCount} گره" + if (i.feedSource.isNotBlank()) " · ${i.feedSource}" else "")
         if (i.feedStages.isNotBlank()) line(sb, "مراحل فید", redact(i.feedStages))
         if (i.feedRoutes.isNotBlank()) line(sb, "مسیرهای دریافت", redact(i.feedRoutes))
