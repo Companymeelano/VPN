@@ -3,8 +3,11 @@ package ir.meelano.vpn.data
 /** Conservative ordering based only on available observations; this is not measured packet loss. */
 object ConnectionQuality {
     /** Feed reliability and TCP pre-probe counts are not local tunnel outcomes. */
-    fun scoreFor(node: FeedNode): Double =
-        score(node.tunnelReliability ?: 0.5f, node.tunnelSamples, node.latencyMs)
+    fun scoreFor(node: FeedNode, nowMs: Long = System.currentTimeMillis()): Double {
+        val fresh = NodeHealthLedger.isFresh(node.tunnelObservedAtMs, nowMs)
+        return score(if (fresh) node.tunnelReliability ?: 0.5f else 0.5f,
+            if (fresh) node.tunnelSamples else 0, node.latencyMs)
+    }
 
     fun score(reliability: Float, samples: Int, latencyMs: Long?): Double {
         val count = samples.coerceIn(0, 100)

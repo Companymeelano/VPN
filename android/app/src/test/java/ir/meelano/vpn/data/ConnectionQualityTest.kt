@@ -16,7 +16,7 @@ class ConnectionQualityTest {
         val advertised = unknown.copy(reliability = 1f, samples = 100)
         assertEquals(ConnectionQuality.scoreFor(unknown), ConnectionQuality.scoreFor(advertised), 0.0)
         val ledger = NodeHealthLedger()
-        repeat(20) { ledger.record(unknown.id, true, 100, it.toLong()) }
+        repeat(20) { ledger.record(unknown.id, true, 100, System.currentTimeMillis()) }
         assertTrue(ConnectionQuality.scoreFor(ledger.enrich(unknown)) > ConnectionQuality.scoreFor(unknown))
     }
     @Test fun invalidValuesStayFinite() {

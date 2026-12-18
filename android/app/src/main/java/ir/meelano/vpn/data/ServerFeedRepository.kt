@@ -1067,6 +1067,7 @@ data class FeedNode(
     /** Local full-tunnel observations only; never populated from a feed or a TCP pre-probe. */
     val tunnelReliability: Float? = null,
     val tunnelSamples: Int = 0,
+    val tunnelObservedAtMs: Long = 0,
     val config: String? = null,
     /** Device deep-probe verdict: clean | robot_blocked | platform_blocked | dead | unknown. */
     val platformStatus: String = "unknown",
