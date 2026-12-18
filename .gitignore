@@ -44,3 +44,6 @@
 /ios/build/
 /ios/Payload/
 *.ipa
+
+# Python measurement service runtime cache
+/server/measurement/__pycache__/
