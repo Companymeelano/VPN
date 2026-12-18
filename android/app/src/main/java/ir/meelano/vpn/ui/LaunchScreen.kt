@@ -3,6 +3,7 @@ package ir.meelano.vpn.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,6 +30,7 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
@@ -78,12 +80,16 @@ fun LaunchScreen(onDone: () -> Unit) {
                     .border(1.dp, p.line, shape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(R.drawable.ic_launcher_monochrome), null,
-                    Modifier.size(if (compact) 45.dp else 62.dp), tint = p.accent)
+                Image(
+                    painter = painterResource(R.drawable.ic_launcher_field),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                    contentScale = ContentScale.Fit,
+                )
             }
             Spacer(Modifier.height(if (compact) 12.dp else 24.dp))
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text("M•A VPN", color = p.text, fontSize = if (compact) 25.sp else 32.sp,
+                Text("MILAD VPN", color = p.text, fontSize = if (compact) 25.sp else 32.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center)
             }
             Spacer(Modifier.height(if (compact) 8.dp else 18.dp))

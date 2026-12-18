@@ -134,7 +134,7 @@ function createWindow(): void {
     minWidth: 900,
     minHeight: 620,
     frame: false,
-    backgroundColor: settings.theme === "light" ? "#F2F5F0" : "#080D15",
+    backgroundColor: settings.theme === "light" ? "#F1F6FC" : "#070C1A",
     show: false,
     autoHideMenuBar: true,
     webPreferences: {

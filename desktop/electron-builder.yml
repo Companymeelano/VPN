@@ -1,6 +1,6 @@
 appId: ir.meelano.vpn
-productName: MA VPN
-copyright: © 2026 MA VPN
+productName: Milad VPN
+copyright: © 2026 Milad VPN
 directories:
   output: release
   buildResources: build
@@ -27,7 +27,7 @@ nsis:
   allowToChangeInstallationDirectory: true
   createDesktopShortcut: true
   createStartMenuShortcut: true
-  shortcutName: MA VPN
+  shortcutName: Milad VPN
   artifactName: MA-VPN-${version}-setup-x64.${ext}
 portable:
   artifactName: MA-VPN-${version}-portable-x64.${ext}

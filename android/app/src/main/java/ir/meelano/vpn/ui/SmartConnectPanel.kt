@@ -60,7 +60,7 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
                 Text("AURORA", color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-                Text("MEELANO · INTELLIGENT NETWORK", color = p.muted, fontSize = 8.sp, letterSpacing = 1.sp, maxLines = 1)
+                Text("MILAD VPN · SECURE NETWORK", color = p.muted, fontSize = 8.sp, letterSpacing = 1.sp, maxLines = 1)
             }
             Row(Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = .10f))
                 .border(1.dp, p.accent.copy(alpha = .30f), RoundedCornerShape(50))

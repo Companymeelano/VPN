@@ -23,7 +23,7 @@ if (PHP_SAPI !== 'cli' && $pass === '') {
        . '<style>body{background:#0B0F14;color:#E6EDF3;font:15px/1.9 Vazirmatn,system-ui,sans-serif;'
        . 'direction:rtl;max-width:640px;margin:48px auto;padding:0 20px}'
        . 'input,button{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #24303c;background:#13171C;color:#E6EDF3}'
-       . 'button{background:#4ADE9B;color:#08221A;border:0;cursor:pointer}p{color:#8FA3B8}</style>'
+       . 'button{background:#27D7FF;color:#001D2A;border:0;cursor:pointer}p{color:#8FA3B8}</style>'
        . '<h1>ساختنِ کلیدهای استقرار</h1>'
        . '<p>رمزِ پنلِ ادمین را وارد کن؛ سه کلید تصادفی و هشِ همین رمز ساخته می‌شود. '
        . 'از این فرم استفاده کن، نه نوارِ آدرس — URL در لاگِ هاست می‌ماند.</p>'
