@@ -52,4 +52,11 @@ class AdaptiveDnsProbeTest {
         }
     }
 
+    @Test fun rejectsReservedBitAndMixedPoisonedAnswer() {
+        assertFalse(AdaptiveDnsProbe.validAnswer(response().also { it[3] = 0xc0.toByte() }, query))
+        val first = response().also { it[7] = 2 }
+        val poisoned = response().copyOfRange(query.size, response().size).also { it[it.lastIndex] = 1 }
+        assertFalse(AdaptiveDnsProbe.validAnswer(first + poisoned, query))
+    }
+
 }

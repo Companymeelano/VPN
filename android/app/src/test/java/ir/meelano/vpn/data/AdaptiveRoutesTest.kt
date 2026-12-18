@@ -70,4 +70,38 @@ class AdaptiveRoutesTest {
         assertEquals("cloudflare", AdaptiveRoutes.chooseDns(mapOf("google" to 100L, "cloudflare" to 80L), 1, token))
     }
 
+    @Test fun failedWindowClearsWinnerAndRejectsOlderSuccess() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        AdaptiveRoutes.chooseDns(mapOf("google" to 20L), 10, token, "a")
+        AdaptiveRoutes.chooseDns(mapOf("cloudflare" to 10L), 10, token, "b")
+        assertNull(AdaptiveRoutes.chooseDns(emptyMap(), 20, token, "a"))
+        assertEquals("auto", AdaptiveRoutes.dnsProvider("auto", 21, "a"))
+        assertNull(AdaptiveRoutes.chooseDns(mapOf("google" to 1L), 15, token, "a"))
+        assertEquals("auto", AdaptiveRoutes.dnsProvider("auto", 21, "a"))
+        assertEquals("cloudflare", AdaptiveRoutes.dnsProvider("auto", 21, "b"))
+    }
+    @Test fun tiesDoNotDependOnMapInsertionOrder() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        val first = AdaptiveRoutes.chooseDns(linkedMapOf("google" to 20L, "cloudflare" to 20L), 1, token, "a")
+        val second = AdaptiveRoutes.chooseDns(linkedMapOf("cloudflare" to 20L, "google" to 20L), 1, token, "b")
+        assertEquals(first, second)
+    }
+    @Test fun onlyAvailableValidResolverWinsRegardlessOfIncumbent() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        AdaptiveRoutes.recordDns("google", 1, token)
+        assertEquals("cloudflare", AdaptiveRoutes.chooseDns(mapOf("google" to -1L, "cloudflare" to 200L), 2, token))
+    }
+
+    @Test fun localSetupFailuresDoNotTeachProtocolHealth() {
+        for (reason in listOf(null, "permission_required", "establish_returned_null", "invalid_profile", "health_probe_failed")) {
+            assertFalse(AdaptiveRoutes.isProtocolEvidence(false, reason))
+        }
+        assertTrue(AdaptiveRoutes.isProtocolEvidence(true, null))
+        assertTrue(AdaptiveRoutes.isProtocolEvidence(false, "no_internet_through_tunnel:timeout"))
+        assertTrue(AdaptiveRoutes.isProtocolEvidence(false, "unexpected_status:http_403"))
+    }
+
 }

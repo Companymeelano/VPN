@@ -10,7 +10,10 @@ import kotlin.coroutines.resume
 
 /** Two bounded wire-format DoH checks through the current TUN; no protect(), redirects or direct fallback. */
 class AdaptiveDnsProbe {
-    private val client = OkHttpClient.Builder().connectTimeout(2, TimeUnit.SECONDS)
+    private val client = OkHttpClient.Builder()
+        .proxy(java.net.Proxy.NO_PROXY)
+        // Compare fresh TLS connections rather than a warm connection versus a cold one.
+        .connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).connectTimeout(2, TimeUnit.SECONDS)
         .readTimeout(2, TimeUnit.SECONDS).callTimeout(2500, TimeUnit.MILLISECONDS)
         .followRedirects(false).followSslRedirects(false).retryOnConnectionFailure(false).build()
 
@@ -66,7 +69,7 @@ class AdaptiveDnsProbe {
             fun u(i: Int) = bytes[i].toInt() and 255
             fun word(i: Int) = (u(i) shl 8) or u(i + 1)
             if (bytes.size < query.size || bytes[0] != query[0] || bytes[1] != query[1]) return false
-            if (u(2) and 0xFA != 0x80 || u(3) and 0x0F != 0 || word(4) != 1 || word(6) !in 1..32) return false
+            if (u(2) and 0xFA != 0x80 || u(3) and 0x4F != 0 || word(4) != 1 || word(6) !in 1..32) return false
             if (!bytes.copyOfRange(12, query.size).contentEquals(query.copyOfRange(12, query.size))) return false
             fun name(start: Int): Pair<String, Int>? {
                 var p = start
@@ -107,8 +110,11 @@ class AdaptiveDnsProbe {
                 val type = word(p); val klass = word(p + 2); val length = word(p + 8)
                 p += 10
                 if (p + length > bytes.size) return false
-                if (index < answers && owner.first == "ipv4only.arpa" && type == 1 && klass == 1 &&
-                    length == 4 && u(p) == 192 && u(p + 1) == 0 && u(p + 2) == 0 && u(p + 3) in 170..171) found = true
+                if (index < answers && owner.first == "ipv4only.arpa" && type == 1 && klass == 1) {
+                    if (length != 4 || u(p) != 192 || u(p + 1) != 0 || u(p + 2) != 0 ||
+                        u(p + 3) !in 170..171) return false
+                    found = true
+                }
                 p += length
             }
             return found && p == bytes.size

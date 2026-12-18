@@ -229,7 +229,8 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 (_phase.value as? ConnectPhase.Connected)?.nodeId?.let { recordServerlessQuality(it, probe) }
             },
             onResult = { node, ok, latency, error ->
-                if (ir.meelano.vpn.data.AppSettings.feedback) ir.meelano.vpn.data.AdaptiveRoutes.record(
+                if (ir.meelano.vpn.data.AppSettings.feedback &&
+                    ir.meelano.vpn.data.AdaptiveRoutes.isProtocolEvidence(ok, error)) ir.meelano.vpn.data.AdaptiveRoutes.record(
                     node, ok, android.os.SystemClock.elapsedRealtime(), profileRouteGeneration)
                 if (!ok) {
                     // Never retain a favourable measured score after the attempt/health gate failed.
@@ -844,7 +845,8 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                     }
                 }
                 val measured = jobs.map { it.await() }.filter { it.second != null }
-                if (token == ir.meelano.vpn.data.SmartMeasurements.token()) {
+                if (token == ir.meelano.vpn.data.SmartMeasurements.token() &&
+                    ir.meelano.vpn.data.AppSettings.dnsProvider == "auto") {
                     ir.meelano.vpn.data.AdaptiveRoutes.chooseDns(measured.associate { it.first to it.second!! },
                         android.os.SystemClock.elapsedRealtime(), routeToken, nodeId)
                 }
