@@ -66,7 +66,7 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
                 .border(1.dp, p.accent.copy(alpha = .30f), RoundedCornerShape(50))
                 .clickable(onClickLabel = stringResource(R.string.radar_open), onClick = onOpenRadar)
                 .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(painterResource(R.drawable.ic_radar), null, Modifier.size(14.dp), tint = p.accent)
+                BrandGlyph(BrandGlyphKind.Radar, Modifier.size(18.dp), color = p.accent)
                 Spacer(Modifier.size(5.dp))
                 Text("رادار", color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
             }
@@ -89,7 +89,7 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.well.copy(alpha = .55f))
             .clickable(onClickLabel = "انتخاب سرور", onClick = onOpenSheet).padding(horizontal = 14.dp, vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Icon(painterResource(R.drawable.ic_location), null, Modifier.size(18.dp), tint = p.accent)
+            BrandGlyph(BrandGlyphKind.Location, Modifier.size(22.dp), color = p.accent)
             Text(node?.name ?: "انتخاب خودکار سرور", color = p.text, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             Text("‹", color = p.muted, fontSize = 18.sp)
         }
@@ -99,7 +99,7 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
             .clickable(onClickLabel = if (connected) "قطع اتصال" else "اتصال", onClick = onToggle)
             .padding(horizontal = 34.dp, vertical = 10.dp), contentAlignment = Alignment.Center) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Icon(painterResource(R.drawable.ic_shield), null, Modifier.size(25.dp), tint = buttonText)
+                BrandGlyph(BrandGlyphKind.Shield, Modifier.size(32.dp), color = buttonText)
                 Text(if (connected) "قطع اتصال" else if (busy) "در حال اتصال" else "اتصال هوشمند", color = buttonText, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }

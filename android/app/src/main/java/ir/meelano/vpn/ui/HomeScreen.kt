@@ -54,7 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -332,11 +331,11 @@ private fun TopBar(connected: Boolean, syncing: Boolean, onRefresh: () -> Unit, 
             .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(
-            painterResource(R.drawable.ic_launcher_monochrome),
-            stringResource(R.string.app_short),
-            Modifier.size(20.dp),
-            tint = p.accent,
+        BrandGlyph(
+            BrandGlyphKind.Shield,
+            Modifier.size(22.dp),
+            color = p.accent,
+            contentDescription = stringResource(R.string.app_short),
         )
         Spacer(Modifier.size(8.dp))
         Text(
