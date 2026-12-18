@@ -37,7 +37,7 @@ import ir.meelano.vpn.vpn.PathQuality
 
 /** Screenshot-inspired home control; the buttons remain text-labelled and keyboard accessible. */
 @Composable
-fun SmartConnectPanel(quality: PathQuality, networkType: String, phase: ConnectPhase, traffic: Traffic, node: FeedNode?, onToggle: () -> Unit, onOpenSheet: () -> Unit) {
+fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: () -> Unit, phase: ConnectPhase, traffic: Traffic, node: FeedNode?, onToggle: () -> Unit, onOpenSheet: () -> Unit) {
     val p = LocalPalette.current
     val connected = phase is ConnectPhase.Connected
     val busy = phase !is ConnectPhase.Idle && phase !is ConnectPhase.Connected && phase !is ConnectPhase.Failed
@@ -47,7 +47,7 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, phase: ConnectP
     val buttonColors = if (p.isDark) listOf(Color(0xFF2585E8), Color(0xFF0754A6))
         else listOf(p.accent, p.accentDeep)
     val buttonText = if (p.isDark) Color.White else p.accentInk
-    val status = when { connected -> "متصل"; busy -> "در حال اتصال"; phase is ConnectPhase.Failed -> "اتصال ناموفق"; else -> "قطع اتصال" }
+    val status = when { connected -> "متصل"; busy -> "در حال اتصال"; phase is ConnectPhase.Failed -> "اتصال ناموفق"; else -> "آماده اتصال" }
     val seconds = if (connected) traffic.seconds.coerceAtLeast(0) else 0
     val clock = faIso("%02d:%02d:%02d".format(java.util.Locale.ROOT, seconds / 3600, (seconds / 60) % 60, seconds % 60))
     Column(
@@ -56,8 +56,21 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, phase: ConnectP
             .border(1.dp, p.line, shape).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text("Meelano AI Connect", color = p.muted, fontSize = 11.sp, maxLines = 1)
-        Spacer(Modifier.height(3.dp))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("AURORA", color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
+                Text("MEELANO · INTELLIGENT NETWORK", color = p.muted, fontSize = 8.sp, letterSpacing = 1.sp, maxLines = 1)
+            }
+            Row(Modifier.clip(RoundedCornerShape(50)).background(p.accent.copy(alpha = .10f))
+                .border(1.dp, p.accent.copy(alpha = .30f), RoundedCornerShape(50))
+                .clickable(onClickLabel = stringResource(R.string.radar_open), onClick = onOpenRadar)
+                .padding(horizontal = 10.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(painterResource(R.drawable.ic_radar), null, Modifier.size(14.dp), tint = p.accent)
+                Spacer(Modifier.size(5.dp))
+                Text("رادار", color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
+        Spacer(Modifier.height(7.dp))
         val network = when (networkType) { "wifi" -> "وای‌فای"; "mobile" -> "شبکهٔ همراه"; "ethernet" -> "اترنت"; else -> "شبکه نامشخص" }
         Text(if (connected || busy) "$status · $network" else status,
             color = if (phase is ConnectPhase.Failed) p.danger else p.text, fontSize = 13.sp)

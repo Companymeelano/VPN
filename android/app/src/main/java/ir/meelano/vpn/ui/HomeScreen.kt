@@ -99,6 +99,7 @@ fun HomeScreen(vm: VpnViewModel) {
     var servers by remember { mutableStateOf(false) }
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
+    var radar by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     var onboard by remember { mutableStateOf(!AppSettings.onboardingDone) }
 
@@ -170,6 +171,7 @@ fun HomeScreen(vm: VpnViewModel) {
                 SmartConnectPanel(
                     quality = pathQuality,
                     networkType = networkType,
+                    onOpenRadar = { radar = true },
                     phase = phase,
                     traffic = traffic,
                     node = node,
@@ -306,6 +308,15 @@ fun HomeScreen(vm: VpnViewModel) {
     }
     if (settings) SettingsSheet(vm = vm, onDismiss = { settings = false })
     if (diagnostics) DiagnosticsSheet(vm = vm, onDismiss = { diagnostics = false })
+    if (radar) AuroraRadarSheet(
+        nodes = (vip + free + proxies).distinctBy { it.id },
+        phase = phase,
+        path = pathQuality,
+        networkType = networkType,
+        activeId = activeId,
+        onDismiss = { radar = false },
+        onServers = { radar = false; servers = true },
+    )
     if (showUpdate) UpdateSheet(vm, onDismiss = { showUpdate = false })
     if (onboard) OnboardingScreen(onDone = { AppSettings.setOnboardingDone(ctx); onboard = false })
 }

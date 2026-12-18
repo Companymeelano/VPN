@@ -316,4 +316,5 @@
     <string name="dna_responding">در پنجرهٔ اخیر افت پایدار تشخیص داده نشد؛ تضمین سلامت همهٔ برنامه‌ها نیست.</string>
     <string name="dna_degraded">نشانهٔ افت در پاسخ‌های اخیر؛ علت می‌تواند مسیر، سرور یا مقصد آزمون باشد.</string>
     <string name="dna_unknown">دادهٔ معتبر و تازه برای این نوع شبکه موجود نیست.</string>
+    <string name="radar_open">بازکردن رادار شبکه Aurora</string>
 </resources>
