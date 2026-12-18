@@ -71,6 +71,7 @@ fun DiagnosticsSheet(
     val sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val phase by vm.phase.collectAsState()
     val traffic by vm.traffic.collectAsState()
+    val quality by vm.pathQuality.collectAsState()
     val vip by vm.vip.collectAsState()
     val free by vm.free.collectAsState()
     val proxies by vm.proxies.collectAsState()
@@ -148,6 +149,33 @@ fun DiagnosticsSheet(
                     fontSize = 10.5.sp, color = p.faint,
                     style = TextStyle(fontFeatureSettings = "tnum"),
                 )
+            }
+
+            val advisorState = when (phase) {
+                is ConnectPhase.Connected -> ir.meelano.vpn.data.LocalAdvisor.State.CONNECTED
+                is ConnectPhase.Failed -> ir.meelano.vpn.data.LocalAdvisor.State.FAILED
+                is ConnectPhase.Idle -> ir.meelano.vpn.data.LocalAdvisor.State.IDLE
+                else -> ir.meelano.vpn.data.LocalAdvisor.State.CONNECTING
+            }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)
+                .heightIn(max = 180.dp).verticalScroll(rememberScrollState())) {
+                Text(stringResource(R.string.advisor_title), color = p.text,
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(stringResource(R.string.advisor_local), color = p.muted, fontSize = 11.sp)
+                ir.meelano.vpn.data.LocalAdvisor.assess(advisorState, usableCount,
+                    quality.rounds, quality.failedRounds).forEach { advice ->
+                    val message = when (advice) {
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.NO_SERVERS -> R.string.advisor_no_servers
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.WAIT_FOR_CONNECTION -> R.string.advisor_wait
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.CONNECTION_FAILED -> R.string.advisor_failed
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.NO_CHECKS -> R.string.advisor_no_checks
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.CHECKS_DEGRADED -> R.string.advisor_degraded
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.HTTPS_RESPONDING -> R.string.advisor_responding
+                        ir.meelano.vpn.data.LocalAdvisor.Advice.DNS_UNVERIFIED -> R.string.advisor_dns
+                    }
+                    Text("• " + stringResource(message), color = p.muted,
+                        fontSize = 11.sp, lineHeight = 16.sp)
+                }
             }
 
             SelectionContainer(
