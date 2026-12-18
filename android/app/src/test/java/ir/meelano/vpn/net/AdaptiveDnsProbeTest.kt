@@ -24,4 +24,32 @@ class AdaptiveDnsProbeTest {
         assertFalse(AdaptiveDnsProbe.validAnswer(response().also { it[3] = 3 }, query))
         assertFalse(AdaptiveDnsProbe.validAnswer(response().also { it[2] = 0x83.toByte() }, query))
     }
+    @Test fun doesNotAcceptValidFirstAnswerWithMalformedTail() {
+        val twoAnswers = response().also { it[7] = 2 }
+        assertFalse(AdaptiveDnsProbe.validAnswer(twoAnswers, query))
+        assertFalse(AdaptiveDnsProbe.validAnswer(response() + byteArrayOf(0), query))
+    }
+    @Test fun acceptsUncompressedOwnerAndRejectsCompressionLoop() {
+        val uncompressed = response().copyOfRange(0, query.size) +
+            query.copyOfRange(12, query.size - 4) + response().copyOfRange(query.size + 2, response().size)
+        assertTrue(AdaptiveDnsProbe.validAnswer(uncompressed, query))
+        val loop = response().also {
+            it[query.size] = 0xc0.toByte()
+            it[query.size + 1] = query.size.toByte()
+        }
+        assertFalse(AdaptiveDnsProbe.validAnswer(loop, query))
+    }
+    @Test fun boundedRandomMalformedMessagesNeverThrow() {
+        val random = java.util.Random(7)
+        repeat(2000) {
+            val data = ByteArray(random.nextInt(512))
+            random.nextBytes(data)
+            if (data.size >= query.size) {
+                query.copyInto(data)
+                data[2] = 0x81.toByte(); data[3] = 0x80.toByte(); data[7] = 1
+            }
+            AdaptiveDnsProbe.validAnswer(data, query)
+        }
+    }
+
 }

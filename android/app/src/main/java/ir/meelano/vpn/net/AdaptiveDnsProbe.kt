@@ -68,18 +68,50 @@ class AdaptiveDnsProbe {
             if (bytes.size < query.size || bytes[0] != query[0] || bytes[1] != query[1]) return false
             if (u(2) and 0xFA != 0x80 || u(3) and 0x0F != 0 || word(4) != 1 || word(6) !in 1..32) return false
             if (!bytes.copyOfRange(12, query.size).contentEquals(query.copyOfRange(12, query.size))) return false
+            fun name(start: Int): Pair<String, Int>? {
+                var p = start
+                var end = -1
+                var total = 0
+                val labels = mutableListOf<String>()
+                val visited = mutableSetOf<Int>()
+                repeat(128) {
+                    if (p >= bytes.size || !visited.add(p)) return null
+                    val length = u(p)
+                    if (length and 0xC0 == 0xC0) {
+                        if (p + 1 >= bytes.size) return null
+                        val target = ((length and 63) shl 8) or u(p + 1)
+                        if (target < 12 || target >= p) return null
+                        if (end == -1) end = p + 2
+                        p = target
+                    } else {
+                        if (length > 63 || p + 1 + length > bytes.size) return null
+                        p++
+                        if (length == 0) return labels.joinToString(".") to if (end == -1) p else end
+                        total += length + 1
+                        if (total > 254) return null
+                        labels += String(bytes, p, length, Charsets.US_ASCII).lowercase(java.util.Locale.ROOT)
+                        p += length
+                    }
+                }
+                return null
+            }
             var p = query.size
-            repeat(word(6)) {
-                if (p + 12 > bytes.size || word(p) != 0xC00C) return false
-                p += 2
+            var found = false
+            val answers = word(6)
+            val records = answers + word(8) + word(10)
+            if (records > 64) return false
+            repeat(records) { index ->
+                val owner = name(p) ?: return false
+                p = owner.second
+                if (p + 10 > bytes.size) return false
                 val type = word(p); val klass = word(p + 2); val length = word(p + 8)
                 p += 10
                 if (p + length > bytes.size) return false
-                if (type == 1 && klass == 1 && length == 4 && u(p) == 192 && u(p + 1) == 0 &&
-                    u(p + 2) == 0 && u(p + 3) in 170..171) return true
+                if (index < answers && owner.first == "ipv4only.arpa" && type == 1 && klass == 1 &&
+                    length == 4 && u(p) == 192 && u(p + 1) == 0 && u(p + 2) == 0 && u(p + 3) in 170..171) found = true
                 p += length
             }
-            return false
+            return found && p == bytes.size
         }
     }
 }

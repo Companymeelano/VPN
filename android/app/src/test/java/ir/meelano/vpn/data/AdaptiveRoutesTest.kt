@@ -39,4 +39,35 @@ class AdaptiveRoutesTest {
         assertNull(AdaptiveRoutes.chooseDns(emptyMap(), 3, token))
     }
 
+    @Test fun dnsEvidenceIsScopedToTheMeasuredExit() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        AdaptiveRoutes.chooseDns(mapOf("google" to 20L), 10, token, "exit-a")
+        assertEquals("google", AdaptiveRoutes.dnsProvider("auto", 11, "exit-a"))
+        assertEquals("auto", AdaptiveRoutes.dnsProvider("auto", 11, "exit-b"))
+        assertNull(AdaptiveRoutes.chooseDns(mapOf("cloudflare" to 1L), 9, token, "exit-a"))
+        assertEquals("google", AdaptiveRoutes.dnsProvider("auto", 11, "exit-a"))
+    }
+    @Test fun freshOutcomeDoesNotRenewExpiredProtocolFailures() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        repeat(3) { AdaptiveRoutes.record(a.copy(id = "node-$it-abc"), false, it.toLong(), token) }
+        AdaptiveRoutes.record(a, false, 300003, token)
+        assertEquals(listOf(a, b), AdaptiveRoutes.order(listOf(a, b), 300003))
+    }
+    @Test fun successRestoresFamilyAndOldCallbacksCannotOverrideIt() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        repeat(4) { AdaptiveRoutes.record(a.copy(id = "node-$it-abc"), false, it.toLong(), token) }
+        AdaptiveRoutes.record(a, true, 10, token)
+        AdaptiveRoutes.record(a, false, 5, token)
+        assertEquals(listOf(a, b), AdaptiveRoutes.order(listOf(a, b), 11))
+    }
+    @Test fun exactTwentyPercentImprovementMeetsSwitchThreshold() {
+        AdaptiveRoutes.clear()
+        val token = AdaptiveRoutes.token()
+        AdaptiveRoutes.recordDns("google", 0, token)
+        assertEquals("cloudflare", AdaptiveRoutes.chooseDns(mapOf("google" to 100L, "cloudflare" to 80L), 1, token))
+    }
+
 }
