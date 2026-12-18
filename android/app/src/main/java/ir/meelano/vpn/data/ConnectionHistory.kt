@@ -13,10 +13,10 @@ internal class ConnectionHistory(
     @Synchronized fun add(nodeId: String, success: Boolean, latencyMs: Long?, atMs: Long): Boolean {
         if (!validId(nodeId) || atMs <= 0) return false
         val key = nodeId.lowercase(Locale.ROOT)
-        // Wall-clock rollback makes ordering ambiguous; fail closed rather than resurfacing future rows.
-        if (events.lastOrNull()?.let { atMs < it.atMs } == true) events.clear()
-        // Prevent a duplicate callback from manufacturing another result for the same node/time.
+        // Never let a delayed/duplicate callback replace this node's newer observation.
         if (events.lastOrNull { it.nodeId == key }?.let { atMs <= it.atMs } == true) return false
+        // A lower timestamp for another node indicates clock rollback; discard ambiguous future rows.
+        if (events.lastOrNull()?.let { atMs < it.atMs } == true) events.clear()
         val safeLatency = latencyMs?.takeIf { success && it in 0..120_000 }
         events.removeAll { atMs >= it.atMs && atMs - it.atMs > maxAgeMs }
         events += Event(key, success, safeLatency, atMs)
