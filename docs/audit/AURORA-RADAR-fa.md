@@ -11,4 +11,11 @@
 ## کنترل‌های کیفیت و محدودیت
 - تمام منابع و داده‌ها از StateFlow سرویس، فهرست FeedNode و تاریخچهٔ محلی موجود می‌آیند؛ آزمون تازه/ترافیک اضافی به هنگام بازشدن Radar تولید نمی‌شود.
 - برگه فهرست حداکثر هشت مسیر را برای حفظ کارایی نشان می‌دهد؛ دکمهٔ هر ردیف فهرست کامل سرورها را باز می‌کند.
-- build و آزمون UI در CI باید موفق باشد. رندر روی اندازه‌های واقعی صفحه، TalkBack، نرخ فونت بزرگ و RTL روی emulator/device همچنان بازبینی دستی می‌خواهد.
+- build و تست‌های unit در workflow `50292317885` موفق‌اند؛ checks و Windows برای commit `25f81e8` نیز موفق ثبت شدند. اولین CI قابلیت خطاهای صرفاً import در Canvas و Compose را پیدا کرد؛ imports رفع و build نهایی سبز شد.
+- رندر روی اندازه‌های واقعی صفحه، TalkBack، نرخ فونت بزرگ و RTL روی emulator/device همچنان بازبینی دستی می‌خواهد؛ این موارد با CI اثبات نشده‌اند.
+
+## خروجی
+- نسخهٔ ارزیابی Android `2.9.14` (versionCode `209014`)، build موفق روی commit `631ad2b`، امضای پروژه با fingerprint ثابت قبلی.
+- ARM64: https://github.com/Companymeelano/VPN/releases/download/apk-20261218-1217-release/meelano-2.9.14-209014.apk — SHA-256 `765feb107a576f20fefb291ade212fce983f2a3dab23c0ccce0647f4b2f1ee3e`
+- Universal: https://github.com/Companymeelano/VPN/releases/download/apk-20261218-1217-release/meelano-2.9.14-209014-universal.apk — SHA-256 `adfe9b2d041ffd4777a870845487e21f61698d34f5519a0faeb32610a6017bc0`
+- صفحهٔ انتشار: https://github.com/Companymeelano/VPN/releases/tag/apk-20261218-1217-release
