@@ -29,3 +29,11 @@ Network DNA فقط نوع کلی انتقال را نگه می‌دارد؛ بن
 
 ## معیارهای بازبینی/انتشار
 برای انتشار پایدار: تمام CIها روی commit نهایی سبز، آزمون نصب و ارتقا با کلید ثابت، ماتریس آزمون دستی Android و Windows/iOSهای پشتیبانی‌شده، آزمون handover و kill switch، و مرور امنیتیِ مستقلِ مسیرهای ورودی/اسرار لازم است. گزارش تست باید نسخه، commit، دستگاه، سیستم‌عامل و نتیجه را ثبت کند.
+
+## نتیجهٔ CI و نسخهٔ ارزیابی
+برای commit `14c76b90cccfdf7b03b81a6b9701809294234c6b`، workflowهای APK (`50247112776`)، Windows (`50247112767`) و checks (`50247112761`) موفق شدند؛ شامل PHP 7.4/8.3، Swift structure، theme/resources و تست/ساخت Android. این‌ها آزمون خودکارند، نه آزمون سخت‌افزار واقعی.
+
+ساخت ارزیابی امضاشدهٔ Android 2.9.13 (versionCode 209013) از همان commit با workflow `50247979390` موفق منتشر شد. اثر گواهی امضا: `5cb5722f6aefc88bd9097a5fb9246abad899dc93847f6a1fd0001ba475d4edec`.
+- ARM64 SHA-256: `57a6698d89251424b32483f956362b697743e2dcbd0ef25b931d7d32e36620ae`
+- Universal SHA-256: `a006ff1628df1fef5f09f98376d1a9882735a762e7b6a3756accf03bcaf40fff`
+- لینک: https://github.com/Companymeelano/VPN/releases/tag/apk-20261218-0728-release
