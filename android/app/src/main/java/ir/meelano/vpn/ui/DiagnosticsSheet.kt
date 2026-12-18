@@ -72,6 +72,8 @@ fun DiagnosticsSheet(
     val phase by vm.phase.collectAsState()
     val traffic by vm.traffic.collectAsState()
     val quality by vm.pathQuality.collectAsState()
+    val dnaProfiles by ir.meelano.vpn.data.NetworkDna.profiles.collectAsState()
+    val dnaNetworkType by vm.networkType.collectAsState()
     val vip by vm.vip.collectAsState()
     val free by vm.free.collectAsState()
     val proxies by vm.proxies.collectAsState()
@@ -162,6 +164,32 @@ fun DiagnosticsSheet(
                 Text(stringResource(R.string.advisor_title), color = p.text,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.advisor_local), color = p.muted, fontSize = 11.sp)
+                val dna = dnaProfiles[ir.meelano.vpn.data.NetworkDna.kind(dnaNetworkType)]?.takeIf {
+                    val now = android.os.SystemClock.elapsedRealtime()
+                    now >= it.observedAtMs && now - it.observedAtMs <= ir.meelano.vpn.data.NetworkDna.MAX_AGE_MS
+                }
+                Text(stringResource(R.string.dna_title), color = p.text, fontSize = 13.sp)
+                Text(stringResource(R.string.dna_privacy), color = p.muted, fontSize = 11.sp, lineHeight = 16.sp)
+                val kindLabel = when (ir.meelano.vpn.data.NetworkDna.kind(dnaNetworkType)) {
+                    ir.meelano.vpn.data.NetworkDna.Kind.WIFI -> R.string.dna_wifi
+                    ir.meelano.vpn.data.NetworkDna.Kind.MOBILE -> R.string.dna_mobile
+                    ir.meelano.vpn.data.NetworkDna.Kind.ETHERNET -> R.string.dna_ethernet
+                    null -> R.string.dna_unknown
+                }
+                Text("نوع شبکه: ${stringResource(kindLabel)}", color = p.muted, fontSize = 11.sp)
+                val dnaLabel = when (dna?.condition) {
+                    ir.meelano.vpn.data.NetworkDna.Condition.LEARNING -> R.string.dna_learning
+                    ir.meelano.vpn.data.NetworkDna.Condition.RESPONDING -> R.string.dna_responding
+                    ir.meelano.vpn.data.NetworkDna.Condition.DEGRADED -> R.string.dna_degraded
+                    null -> R.string.dna_unknown
+                }
+                Text(stringResource(dnaLabel), color = p.muted, fontSize = 11.sp)
+                dna?.let {
+                    val latency = it.medianMs?.let { ms -> " · میانه: ${faIso("${ms}ms")}" }.orEmpty()
+                    Text("نمونه: ${faIso(it.rounds.toString())} · ناموفق اخیر: ${faIso(it.failures.toString())}$latency",
+                        color = p.muted, fontSize = 11.sp)
+                }
+
                 Text(stringResource(R.string.serverless_quality_description), color = p.muted,
                     fontSize = 11.sp, lineHeight = 16.sp)
                 ir.meelano.vpn.data.LocalAdvisor.assess(advisorState, usableCount,

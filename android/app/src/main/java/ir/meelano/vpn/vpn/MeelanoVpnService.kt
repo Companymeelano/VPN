@@ -72,7 +72,11 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         val latency = probe.checks.firstOrNull {
             it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0
         }?.latencyMs
-        val samples = serverlessQuality.add(nodeId, token, android.os.SystemClock.elapsedRealtime(), probe.usable, latency)
+        val observedAt = android.os.SystemClock.elapsedRealtime()
+        ir.meelano.vpn.data.NetworkDna.kind(_networkType.value)?.let { kind ->
+            ir.meelano.vpn.data.NetworkDna.record(kind, observedAt, probe.usable, latency)
+        }
+        val samples = serverlessQuality.add(nodeId, token, observedAt, probe.usable, latency)
         if (samples.isNotEmpty()) ir.meelano.vpn.data.SmartMeasurements.record(nodeId, samples, token)
         else ir.meelano.vpn.data.SmartMeasurements.discard(nodeId, token)
     }
@@ -229,6 +233,13 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 (_phase.value as? ConnectPhase.Connected)?.nodeId?.let { recordServerlessQuality(it, probe) }
             },
             onResult = { node, ok, latency, error ->
+                if (ir.meelano.vpn.data.AppSettings.feedback && !ok &&
+                    ir.meelano.vpn.data.AdaptiveRoutes.isProtocolEvidence(false, error)) {
+                    ir.meelano.vpn.data.NetworkDna.kind(_networkType.value)?.let { kind ->
+                        ir.meelano.vpn.data.NetworkDna.record(kind,
+                            android.os.SystemClock.elapsedRealtime(), false, null)
+                    }
+                }
                 if (ir.meelano.vpn.data.AppSettings.feedback &&
                     ir.meelano.vpn.data.AdaptiveRoutes.isProtocolEvidence(ok, error)) ir.meelano.vpn.data.AdaptiveRoutes.record(
                     node, ok, android.os.SystemClock.elapsedRealtime(), profileRouteGeneration)

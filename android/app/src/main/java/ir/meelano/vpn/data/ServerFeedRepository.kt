@@ -917,6 +917,7 @@ class ServerFeedRepository(
         healthEpoch.invalidate()
         SmartMeasurements.clear()
         AdaptiveRoutes.clear()
+        NetworkDna.clear()
         return withContext(Dispatchers.IO) {
             healthWriteMutex.withLock {
                 if (!healthFiles.deleteAll()) return@withLock false

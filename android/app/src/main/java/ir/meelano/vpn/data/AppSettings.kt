@@ -157,6 +157,7 @@ object AppSettings {
         if (feedback != v) {
             SmartMeasurements.clear()
             AdaptiveRoutes.clear()
+            NetworkDna.clear()
         }
         feedback = v
     }
