@@ -14,4 +14,11 @@
 - round-trip فایل و رد ورودی خراب؛ failed RTT به‌عنوان latency ذخیره نمی‌شود.
 - آزمون پاک‌کردن فایل timeline در کنار health ledger، بدون حذف فایل feed یا اشتراک.
 
-ساخت/تست دستگاه، آزمون صفحه‌خوان، امنیت filesystem روی ROMهای vendor و بررسی retention واقعی در نصب/ارتقای OS هنوز باید در CI و دستگاه واقعی تأیید شوند.
+برای commit کد `a2cd312`، checks (PHP 7.4/8.3، منابع و Swift structure)، Windows و آزمون/ساخت Android موفق شدند؛ workflow نهایی APK `50297638059` روی commit `1d079f7` نیز موفق و امضاشده است. دو اجرای اول، خطاهای boundary آزمون تاریخچه را آشکار کردند؛ منطق مرزی صریح و تست‌ها اصلاح شد و اجرای نهایی سبز شد.
+
+ساخت ارزیابی `2.9.15`:
+- ARM64: https://github.com/Companymeelano/VPN/releases/download/apk-20261218-1246-release/meelano-2.9.15-209015.apk — SHA-256 `30dd7849f55120b081675eba40b887ba4caa7aded0551a085de6b7f5864a293d`
+- Universal: https://github.com/Companymeelano/VPN/releases/download/apk-20261218-1246-release/meelano-2.9.15-209015-universal.apk — SHA-256 `f6feac42f79df8eb7defe00b766539cde8de3a3a939f9db4c9b226eadbbf9ab2`
+- fingerprint امضا: `5cb5722f6aefc88bd9097a5fb9246abad899dc93847f6a1fd0001ba475d4edec`
+
+ساخت/تست دستگاه، آزمون صفحه‌خوان، امنیت filesystem روی ROMهای vendor و بررسی retention واقعی در نصب/ارتقای OS هنوز باید در دستگاه واقعی تأیید شوند.
