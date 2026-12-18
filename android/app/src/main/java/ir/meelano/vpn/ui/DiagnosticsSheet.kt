@@ -162,6 +162,8 @@ fun DiagnosticsSheet(
                 Text(stringResource(R.string.advisor_title), color = p.text,
                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
                 Text(stringResource(R.string.advisor_local), color = p.muted, fontSize = 11.sp)
+                Text(stringResource(R.string.serverless_quality_description), color = p.muted,
+                    fontSize = 11.sp, lineHeight = 16.sp)
                 ir.meelano.vpn.data.LocalAdvisor.assess(advisorState, usableCount,
                     quality.rounds, quality.failedRounds).forEach { advice ->
                     val message = when (advice) {

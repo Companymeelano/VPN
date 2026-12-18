@@ -79,10 +79,14 @@ object SmartMeasurements {
         return true
     }
 
+    @Synchronized fun discard(nodeId: String, expectedGeneration: Long) {
+        if (expectedGeneration == generation) measurements.remove(nodeId)
+    }
+
     @Synchronized fun clear() { generation++; measurements.clear() }
     @Synchronized fun snapshot(): Map<String, Map<NetworkCost.Metric, NetworkCost.Observation>> =
         measurements.mapValues { it.value.toMap() }
 
     fun rank(fallback: List<FeedNode>, nowMs: Long = System.currentTimeMillis()): SmartSelection.Decision =
-        SmartSelection.rank(fallback, snapshot(), nowMs)
+        SmartSelection.rank(fallback, snapshot(), nowMs, weights = ServerlessQuality.WEIGHTS)
 }

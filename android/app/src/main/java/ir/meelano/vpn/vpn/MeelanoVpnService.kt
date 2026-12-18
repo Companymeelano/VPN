@@ -59,6 +59,18 @@ import ir.meelano.vpn.data.TunnelSpec
 class MeelanoVpnService : VpnService(), TunnelEngine {
 
     private val qualityTracker = PathQualityTracker()
+    private val serverlessQuality = ir.meelano.vpn.data.ServerlessQuality()
+
+    private fun recordServerlessQuality(nodeId: String, probe: TunnelProbe.Result) {
+        val token = probe.measurementGeneration ?: return
+        if (!ir.meelano.vpn.data.AppSettings.feedback || token != ir.meelano.vpn.data.SmartMeasurements.token()) return
+        val latency = probe.checks.firstOrNull {
+            it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0
+        }?.latencyMs
+        val samples = serverlessQuality.add(nodeId, token, System.currentTimeMillis(), probe.usable, latency)
+        if (samples.isNotEmpty()) ir.meelano.vpn.data.SmartMeasurements.record(nodeId, samples, token)
+        else ir.meelano.vpn.data.SmartMeasurements.discard(nodeId, token)
+    }
 
     companion object {
         const val ACTION_CONNECT = "ir.meelano.vpn.CONNECT"
@@ -193,18 +205,7 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
             onConnected = { node, probe ->
                 qualityTracker.clear()
                 _pathQuality.value = qualityTracker.add(probe)
-                val measurementToken = probe.measurementGeneration
-                if (measurementToken != null && ir.meelano.vpn.data.AppSettings.feedback) {
-                    // Same endpoint and verified response, never TCP/feed latency or round failure.
-                    probe.checks.firstOrNull { it.id == "cloudflare" && it.status == 204 && it.latencyMs >= 0 }
-                        ?.let { check ->
-                            ir.meelano.vpn.data.NetworkCost.latency(check.latencyMs.toDouble())?.let { cost ->
-                                ir.meelano.vpn.data.SmartMeasurements.record(node.id, mapOf(
-                                    ir.meelano.vpn.data.NetworkCost.Metric.LATENCY to
-                                        ir.meelano.vpn.data.NetworkCost.Observation(cost, System.currentTimeMillis())), measurementToken)
-                            }
-                        }
-                }
+                recordServerlessQuality(node.id, probe)
                 FeedHolder.pendingConnectId = node.id
                 Prefs.setActiveId(this, node.id)
                 ActiveNodeCache.save(this, node)
@@ -218,7 +219,10 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
                 )
                 notify(buildNotification("متصل · آزمون اینترنت ${probe.latencyMs}ms"))
             },
-            onHealthProbe = { probe -> _pathQuality.value = qualityTracker.add(probe) },
+            onHealthProbe = { probe ->
+                _pathQuality.value = qualityTracker.add(probe)
+                (_phase.value as? ConnectPhase.Connected)?.nodeId?.let { recordServerlessQuality(it, probe) }
+            },
             onResult = { node, ok, latency, error ->
                 if (!ok && error?.contains("platform_blocked") == true) {
                     FeedHolder.repo.recordPlatformVerdict(node.id, "platform_blocked")
