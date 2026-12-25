@@ -38,7 +38,7 @@ import ir.meelano.vpn.vpn.PathQuality
 
 /** Screenshot-inspired home control; the buttons remain text-labelled and keyboard accessible. */
 @Composable
-fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: () -> Unit, phase: ConnectPhase, traffic: Traffic, node: FeedNode?, onToggle: () -> Unit, onOpenSheet: () -> Unit) {
+fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: () -> Unit, onOpenQuality: () -> Unit, phase: ConnectPhase, traffic: Traffic, node: FeedNode?, onToggle: () -> Unit, onOpenSheet: () -> Unit) {
     val p = LocalPalette.current
     val connected = phase is ConnectPhase.Connected
     val busy = phase !is ConnectPhase.Idle && phase !is ConnectPhase.Connected && phase !is ConnectPhase.Failed
@@ -83,7 +83,17 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
         if (connected && quality.rounds > 0) {
             val variability = quality.variationMs?.let { faIso("${it}ms") } ?: "—"
             val failure = quality.failurePercent?.let { toFa(it) + "٪" } ?: "—"
-            Text("نوسان درخواست: $variability · شکست بررسی: $failure", color = p.muted, fontSize = 10.sp, maxLines = 1)
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
+                    .clickable(onClickLabel = stringResource(R.string.quality_details), onClick = onOpenQuality)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text("نوسان Cloudflare: $variability · دور ناموفق: $failure",
+                    color = p.muted, fontSize = 10.sp, maxLines = 1, modifier = Modifier.weight(1f))
+                Text("جزئیات ›", color = p.accent, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+            }
         }
         Spacer(Modifier.height(9.dp))
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(50)).background(p.well.copy(alpha = .55f))

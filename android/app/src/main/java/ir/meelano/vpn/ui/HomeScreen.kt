@@ -99,6 +99,7 @@ fun HomeScreen(vm: VpnViewModel) {
     var settings by remember { mutableStateOf(false) }
     var diagnostics by remember { mutableStateOf(false) }
     var radar by remember { mutableStateOf(false) }
+    var qualityDetails by remember { mutableStateOf(false) }
     var showUpdate by remember { mutableStateOf(false) }
     var onboard by remember { mutableStateOf(!AppSettings.onboardingDone) }
 
@@ -177,6 +178,7 @@ fun HomeScreen(vm: VpnViewModel) {
                     quality = pathQuality,
                     networkType = networkType,
                     onOpenRadar = { radar = true },
+                    onOpenQuality = { qualityDetails = true },
                     phase = phase,
                     traffic = traffic,
                     node = node,
@@ -313,6 +315,12 @@ fun HomeScreen(vm: VpnViewModel) {
     }
     if (settings) SettingsSheet(vm = vm, onDismiss = { settings = false })
     if (diagnostics) DiagnosticsSheet(vm = vm, onDismiss = { diagnostics = false })
+    if (qualityDetails) ConnectionInsightsSheet(
+        quality = pathQuality,
+        networkType = networkType,
+        onDismiss = { qualityDetails = false },
+        onOpenDiagnostics = { qualityDetails = false; diagnostics = true },
+    )
     if (radar) AuroraRadarSheet(
         nodes = (vip + free + proxies).distinctBy { it.id },
         phase = phase,
