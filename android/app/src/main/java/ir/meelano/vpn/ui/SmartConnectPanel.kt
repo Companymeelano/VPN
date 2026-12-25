@@ -25,6 +25,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -72,7 +73,12 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
             }
         }
         Spacer(Modifier.height(7.dp))
-        val network = when (networkType) { "wifi" -> "وای‌فای"; "mobile" -> "شبکهٔ همراه"; "ethernet" -> "اترنت"; else -> "شبکه نامشخص" }
+        val network = when (networkType) {
+            "wifi" -> stringResource(R.string.network_wifi)
+            "mobile" -> stringResource(R.string.network_mobile)
+            "ethernet" -> stringResource(R.string.network_ethernet)
+            else -> stringResource(R.string.network_unknown)
+        }
         Text(if (connected || busy) "$status · $network" else status,
             color = if (phase is ConnectPhase.Failed) p.danger else p.text, fontSize = 13.sp)
         Text(clock, color = p.text, fontSize = 30.sp, fontWeight = FontWeight.Light, maxLines = 1)
@@ -85,7 +91,11 @@ fun SmartConnectPanel(quality: PathQuality, networkType: String, onOpenRadar: ()
             val failure = quality.failurePercent?.let { toFa(it) + "٪" } ?: "—"
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(50))
-                    .clickable(onClickLabel = stringResource(R.string.quality_details), onClick = onOpenQuality)
+                    .clickable(
+                        role = Role.Button,
+                        onClickLabel = stringResource(R.string.quality_details),
+                        onClick = onOpenQuality,
+                    )
                     .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
