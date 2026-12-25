@@ -50,6 +50,12 @@ class NodeUriTest {
     }
 
     @Test
+    fun protocolsNotImplementedByLinkedXrayCoreAreNotImported() {
+        assertNull(NodeUri.parseUri("hysteria2://password@203.0.113.9:443?sni=example.org"))
+        assertNull(NodeUri.parseUri("hy2://password@203.0.113.9:443?sni=example.org"))
+    }
+
+    @Test
     fun tunnelWithoutSecretIsRefusedNotHalfBuilt() {
         // a vless node needs its uuid; trojan/hy2 need the password - a row the core cannot dial must not
         // reach the list at all, because the user would blame the app for a broken config

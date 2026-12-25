@@ -37,8 +37,8 @@ object NodeUri {
 
     /**
      * Protocols this app can hand to a core. Anything else is refused, not half-built.
-     * `hysteria2` is the long spelling AndroidManifest declares in its intent filter, so the share
-     * sheet can hand us one; it normalises to `hy2`, which is what `CoreApi` and `Ladder` speak.
+     * Hysteria2/Hy2 is intentionally absent: the shipped Xray profile builder does not implement
+     * that protocol, so accepting its URI would create a node that can never connect.
      */
     private val TUNNEL_SCHEMES = setOf("vless", "vmess", "trojan", "ss", "http", "https", "socks5", "socks5h", "socks")
 
