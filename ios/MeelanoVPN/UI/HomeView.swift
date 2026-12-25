@@ -30,7 +30,7 @@ struct HomeView: View {
                         if model.isBusy {
                             ProgressView().tint(palette.accentInkC)
                         } else {
-                            Image(systemName: model.connected ? "power" : "bolt.fill")
+                            BrandGlyphView(kind: model.connected ? .shield : .bolt, color: palette.accentC, size: 22)
                         }
                         Text(model.connected ? "قطع اتصال" : "اتصال")
                             .fontWeight(.bold)
@@ -55,7 +55,7 @@ struct HomeView: View {
                     showServers = true
                 } label: {
                     HStack {
-                        Image(systemName: "list.bullet.rectangle")
+                        BrandGlyphView(kind: .servers, color: palette.accentC, size: 24)
                         Text("انتخاب سرور")
                             .fontWeight(.semibold)
                         Spacer()
@@ -104,7 +104,7 @@ struct HomeView: View {
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.5), value: model.connected)
             VStack(spacing: 6) {
-                Image(systemName: model.connected ? "lock.shield.fill" : "lock.open")
+                BrandGlyphView(kind: model.connected ? .shield : .radar, color: palette.accentC, size: 34)
                     .font(.system(size: 44, weight: .bold))
                     .foregroundColor(model.connected ? palette.accentC : palette.faintC)
                 Text(model.connected ? "محافظت‌شده" : "محافظت خاموش")

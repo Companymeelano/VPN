@@ -27,6 +27,16 @@ class TunnelProbeTest {
     }
 
     @Test
+    fun partialFastProofDoesNotMislabelUnstartedChecksAsBlocked() {
+        val r = TunnelProbe.classify(listOf(TunnelProbe.Check("google", 204, 14)))
+        assertTrue(r.usable)
+        assertFalse(r.complete)
+        assertFalse(r.clean)
+        assertFalse(r.platformBlocked)
+        assertEquals("partial", r.reason)
+    }
+
+    @Test
     fun reachableCloudflareWithBlockedGoogleIsSeparated() {
         val r = result(204, 403, null)
         assertFalse(r.clean)

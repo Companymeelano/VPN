@@ -196,7 +196,7 @@ class VpnOrchestrator(
         state.value = ConnectPhase.Verifying(0.88f)
         engine.onTunnelUp()
         delay(PROBE_SETTLE_MS)
-        val probe = engine.verifyTunnel()
+        val probe = engine.verifyTunnelForConnect()
         ensureCurrentAttempt(generation, mine)
         // Never mark a captive portal or unexpected HTTP response as a successful tunnel.
         // The summary contains only whitelisted error categories and status codes, no addresses.
@@ -375,6 +375,8 @@ interface TunnelEngine {
     fun attachTunnelFd(fd: Int)
     suspend fun onTunnelUp()
     suspend fun verifyTunnel(): TunnelProbe.Result
+    /** Fast proof for the initial connect; implementations may return once one endpoint proves traffic. */
+    suspend fun verifyTunnelForConnect(): TunnelProbe.Result = verifyTunnel()
     fun isTunnelAlive(): Boolean
     fun rxBytes(): Long
     fun txBytes(): Long

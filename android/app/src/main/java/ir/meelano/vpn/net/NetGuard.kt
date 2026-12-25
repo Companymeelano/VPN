@@ -4,6 +4,7 @@ import android.util.Log
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.TimeUnit
@@ -29,6 +30,16 @@ import org.json.JSONObject
  * path worked, we know with certainty that the resolver lied. That fact is worth more than any
  * number in the feed, because it changes what the app does, not just what it shows.
  */
+internal fun parseIpv4Literal(value: String): Inet4Address? {
+    val parts = value.split('.')
+    if (parts.size != 4) return null
+    val octets = parts.map { part ->
+        if (part.isEmpty() || part.length > 3 || (part.length > 1 && part[0] == '0') || part.any { it !in '0'..'9' }) return null
+        part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null
+    }
+    return InetAddress.getByAddress(ByteArray(4) { octets[it].toByte() }) as? Inet4Address
+}
+
 object NetGuard {
 
     private const val TAG = "NetGuard"
@@ -133,8 +144,11 @@ object NetGuard {
         .socketFactory(protectedSocketFactory())
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
-                val list = ips.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
-                return list.ifEmpty { Dns.SYSTEM.lookup(hostname) }
+                // A pinned client must never silently resolve through the system resolver. Besides
+                // defeating pinning, that fallback can leak the hostname and mask bad DoH answers.
+                val list = ips.mapNotNull(::parseIpv4Literal)
+                if (list.isEmpty()) throw UnknownHostException("pinned_dns_empty")
+                return list
             }
         })
         .build()
@@ -158,7 +172,7 @@ object NetGuard {
         val answers: List<Pair<Tria, List<String>>> = coroutineScope {
             val jobs = order.map { t ->
                 async {
-                    t to runCatching {
+                    val answer = try {
                         val url = "https://" + t.host + t.path.format(host)
                         // pin the *resolver* by IP: the whole point is to bypass the local resolver
                         val client = dohClient.newBuilder().dns(singletonDns(t.ip)).build()
@@ -168,7 +182,12 @@ object NetGuard {
                                 .build()
                         ).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
                         parseAnswers(body)
-                    }.getOrDefault(emptyList())
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    t to answer
                 }
             }
             // Await in list order but against ONE shared deadline: a straggler beyond the budget is
@@ -218,12 +237,10 @@ object NetGuard {
         return runCatching {
             val arr = JSONObject(body).optJSONArray("Answer") ?: return emptyList()
             (0 until arr.length()).mapNotNull { i ->
-                arr.optJSONObject(i)?.optString("data")?.takeIf { it.isNotBlank() && IP.matches(it) }
+                arr.optJSONObject(i)?.optString("data")?.takeIf { parseIpv4Literal(it) != null }
             }
         }.getOrDefault(emptyList())
     }
-
-    private val IP = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 
     /**
      * Which of these addresses is actually answering on this port, right now, from here.
@@ -369,7 +386,8 @@ object NetGuard {
     data class ProbeTarget(val id: String, val host: String, val port: Int, val tls: Boolean, val sni: String, val alpn: String?)
 
     /** IPv4 only for now: a v6-only ISP with a v4-shaped feed is a real case, and it degrades to "no answer". */
-    fun isV4(s: String): Boolean = runCatching { InetAddress.getByName(s) is Inet4Address }.getOrDefault(false)
+    /** Literal-only check; getByName(hostname) would perform a network DNS lookup here. */
+    fun isV4(s: String): Boolean = parseIpv4Literal(s) != null
 
     /**
      * Wait for a network to settle after a switch (wifi -> cellular rebinds the protect()ed sockets).

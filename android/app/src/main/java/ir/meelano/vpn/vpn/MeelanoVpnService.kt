@@ -719,44 +719,32 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
         // Same poison-proof dial as startOne: the race must measure the address we will actually
         // use, or MCI's sinkhole answers rank real nodes dead before they are ever tried.
         //
-        // 2.8.1 speed: resolution is PARALLEL (4 at a time) under one shared 4 s collection
-        // budget — the old `associateWith` walked nodes one by one and a single uncached lookup
-        // could eat seconds, so the pre-connect tax grew with the candidate list. With the budget
-        // spent, whatever already resolved is used and the rest dial their hostnames (today's
-        // behaviour). The app-start warm-up (MeelanoApp) keeps this block near-zero on the tap.
-        val resolveStarted = System.currentTimeMillis()
+        // Resolve in parallel under one *structured* deadline. The former loop skipped awaiting
+        // queued jobs after its deadline but left them as children of the enclosing scope; that
+        // scope then waited for every stale lookup anyway, defeating the advertised budget.
         val dials: Map<FeedNode, String?> = try {
-            kotlinx.coroutines.coroutineScope {
-                val gate = kotlinx.coroutines.sync.Semaphore(4)
-                val jobs = nodes.map { node ->
-                    async {
-                        gate.acquire()
-                        try {
-                            val ip = try {
-                                ir.meelano.vpn.net.SmartResolver.resolve(node.host).ip
-                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
-                                throw cancelled
-                            } catch (_: Exception) {
-                                null
+            kotlinx.coroutines.withTimeoutOrNull(3_000L) {
+                kotlinx.coroutines.coroutineScope {
+                    val gate = kotlinx.coroutines.sync.Semaphore(4)
+                    nodes.map { node ->
+                        async {
+                            gate.acquire()
+                            try {
+                                val ip = try {
+                                    ir.meelano.vpn.net.SmartResolver.resolve(node.host).ip
+                                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                    throw cancelled
+                                } catch (_: Exception) {
+                                    null
+                                }
+                                node to ip
+                            } finally {
+                                gate.release()
                             }
-                            node to ip
-                        } finally {
-                            gate.release()
                         }
-                    }
+                    }.awaitAll().toMap()
                 }
-                jobs.mapNotNull { job ->
-                    val left = 4_000L - (System.currentTimeMillis() - resolveStarted)
-                    if (left <= 0) return@mapNotNull null
-                    try {
-                        kotlinx.coroutines.withTimeoutOrNull(left) { job.await() }
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (_: Throwable) {
-                        null
-                    }
-                }.toMap()
-            }
+            } ?: emptyMap()
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -839,13 +827,17 @@ class MeelanoVpnService : VpnService(), TunnelEngine {
     }
 
     override suspend fun onTunnelUp() = CoreApi.tunnelUp(this)
-    override suspend fun verifyTunnel(): TunnelProbe.Result {
+    override suspend fun verifyTunnel(): TunnelProbe.Result = verifyTunnel(quick = false)
+    override suspend fun verifyTunnelForConnect(): TunnelProbe.Result = verifyTunnel(quick = true)
+
+    private suspend fun verifyTunnel(quick: Boolean): TunnelProbe.Result {
         val token = ir.meelano.vpn.data.SmartMeasurements.token()
         val routeToken = ir.meelano.vpn.data.AdaptiveRoutes.token()
         val nodeId = profileNodeId
-        val result = tunnelProbe.run().copy(measurementGeneration = token)
+        val raw = if (quick) tunnelProbe.runUntilUsable() else tunnelProbe.run()
+        val result = raw.copy(measurementGeneration = token)
         val now = android.os.SystemClock.elapsedRealtime()
-        if (nodeId != null && result.usable && routeToken == ir.meelano.vpn.data.AdaptiveRoutes.token() && token == ir.meelano.vpn.data.SmartMeasurements.token() &&
+        if (!quick && nodeId != null && result.usable && routeToken == ir.meelano.vpn.data.AdaptiveRoutes.token() && token == ir.meelano.vpn.data.SmartMeasurements.token() &&
             ir.meelano.vpn.data.AppSettings.dnsProvider == "auto" &&
             (dnsProbeGeneration != routeToken || now - lastDnsProbeAt >= 120_000)) {
             dnsProbeGeneration = routeToken

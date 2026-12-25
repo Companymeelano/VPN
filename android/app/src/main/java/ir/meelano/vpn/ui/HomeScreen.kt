@@ -109,7 +109,13 @@ fun HomeScreen(vm: VpnViewModel) {
         }
     }
 
-    val node = (vip + free + proxies).firstOrNull { it.id == activeId && it.isUsable } ?: vm.bestAuto()
+    // Traffic is published every second; do not concatenate and re-rank the entire public feed on
+    // each speed tick. These derived values only need recalculation when feeds, selection, or proof
+    // quality actually changes.
+    val allNodes = remember(vip, free, proxies) { vip + free + proxies }
+    val node = remember(allNodes, activeId, pathQuality) {
+        allNodes.firstOrNull { it.id == activeId && it.isUsable } ?: vm.bestAuto()
+    }
     val connected = phase is ConnectPhase.Connected
     val busy = phase !is ConnectPhase.Idle && phase !is ConnectPhase.Connected && phase !is ConnectPhase.Failed
     val available = (update as? UpdateManager.State.Available)?.info

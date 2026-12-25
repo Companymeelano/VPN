@@ -452,9 +452,8 @@ private fun Metric(value: String, color: Color, style: TextStyle, iconRes: Int =
     val p = LocalPalette.current
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
         if (iconRes != 0) {
-            Icon(
-                painterResource(iconRes), null,
-                Modifier.size(12.dp), tint = color.copy(alpha = 0.75f),
+            AppSectionGlyph(
+                iconRes, Modifier.size(12.dp), tint = color.copy(alpha = 0.75f),
             )
         } else {
             Text("سشن", color = p.muted, fontSize = 10.sp)

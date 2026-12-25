@@ -46,4 +46,6 @@
 *.ipa
 
 # Python measurement service runtime cache
+__pycache__/
+*.py[cod]
 /server/measurement/__pycache__/

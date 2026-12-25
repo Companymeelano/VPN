@@ -906,7 +906,7 @@ fun MeelanoEmptyState(
                 .border(1.dp, hairlineEdge(p), RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(iconRes), null, Modifier.size(24.dp), tint = p.accent.copy(alpha = 0.9f))
+            AppSectionGlyph(iconRes, Modifier.size(24.dp), tint = p.accent.copy(alpha = 0.9f))
         }
         Spacer(Modifier.height(12.dp))
         Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)

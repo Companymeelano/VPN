@@ -75,8 +75,9 @@ final class TunnelSession {
             consecutiveFailures = 0
         }
 
-        // Engine-grade race over the head of the ladder (five per pingBatch call): the curated order
-        // decides *who gets raced*, the race decides who we actually dial first.
+        // Short engine-grade race over the head of the ladder (five per pingBatch call): the curated
+        // order decides who gets raced, and the race may reorder them for a better first attempt. Keep
+        // its per-node timeout small; the exact HTTPS proof below is the authority, not this ranking hint.
         let raceHead = Array(ordered.prefix(5))
         if XrayEngine.linked {
             var configs: [String] = []
@@ -87,7 +88,7 @@ final class TunnelSession {
                     configs.append("")
                 }
             }
-            if let delays = XrayEngine.pingBatch(configs: configs, timeoutSec: 5),
+            if let delays = XrayEngine.pingBatch(configs: configs, timeoutSec: 2),
                delays.contains(where: { $0 < 10_000 }) {
                 let best = delays.enumerated()
                     .filter { $0.element < 10_000 }
@@ -148,7 +149,8 @@ final class TunnelSession {
         // Prove the chain before calling it connected. Partial (Cloudflare OK) counts as usable.
         let verdict = await TunnelProbe.probe(
             proxyHost: TunnelSession.proxyHost,
-            proxyPort: TunnelSession.proxyPort
+            proxyPort: TunnelSession.proxyPort,
+            fast: true
         )
         queue.sync { lastProbe = verdict }
         SharedStore.saveReport([

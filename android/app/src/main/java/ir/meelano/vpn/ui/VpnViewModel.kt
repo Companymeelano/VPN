@@ -103,12 +103,19 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
 
     fun toggle() {
         val p = phase.value
-        when {
-            p is ConnectPhase.Connected || p is ConnectPhase.Failed -> {
+        when (connectTapAction(p)) {
+            ConnectTapAction.DISCONNECT -> {
                 MeelanoVpnService.stop(getApplication())
                 return
             }
-            p !is ConnectPhase.Idle -> return        // connecting/failing-over: the ring already shows a percentage; a second tap must not restart the dial
+            ConnectTapAction.RETRY -> {
+                // A failed attempt is not an active tunnel to stop. Retry the selected node; the
+                // user can explicitly open the server list to switch routes.
+                connect(activeNode, smartOrder = false)
+                return
+            }
+            ConnectTapAction.IGNORE -> return // do not supersede an in-flight handshake
+            ConnectTapAction.CONNECT -> Unit
         }
         // "تک‌ضرب مثل JumpJump": with انتخاب خودکار on, one tap is a race + a ladder - the app
         // walks down the ranked list until a tunnel actually lands. A manually chosen row still
