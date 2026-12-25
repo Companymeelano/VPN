@@ -25,9 +25,12 @@
 
 فهرست‌های عمومی رایگان سریعاً ناپایدار می‌شوند و تغییر URL بدون تست TLS، reachability، latency واقعی، ظرفیت و سیاست حریم خصوصی می‌تواند اتصال را بدتر یا اطلاعات کاربر را در اختیار منبع ناشناخته بگذارد. این محیط آزمون گوشی و شبکهٔ موبایل/دسترسی لازم برای سنجش زندهٔ هر feed را ندارد؛ بنابراین منبع تازه‌ای حدس زده یا به عنوان «پرسرعت» معرفی نشده است. انتخاب بهتر باید از probe واقعی روی همان carrier و region دستگاه به دست آید.
 
-## تأیید لازم پیش از انتشار
+## وضعیت اعتبارسنجی CI
 
-- Build و کل آزمون‌های JVM Android باید پس از این تغییرات روی CI اجرا شوند؛ محیط توسعهٔ فعلی Java/Gradle ندارد.
+- در اجرای نخست CI، کامپایل Kotlin خطاهای واقعی پیدا کرد: import ناموجود `selects.onAwait`، import جاافتادهٔ `awaitAll`، و ارجاع به regex تعریف‌نشدهٔ `IP`. هر سه اصلاح شدند.
+- اجرای workflow دستی با `variant=debug` و `core_linked=true` روی commit `58264acaf80d88fdea4747c01440bb5ea47242a9` موفق شد: مرحلهٔ unit test، build و بررسی قرارداد bridge همگی سبز بودند. APK debug به‌صورت artifact با نام `meelano-apk-debug` (حدود 97 MB) در اجرای GitHub Actions قرار گرفت: `https://github.com/Companymeelano/VPN/actions/runs/51824884340`.
+- دریافت artifact به workspace از این محیط به علت EOF در دانلود storage میزبان GitHub شکست خورد؛ فایل از بخش Artifacts همان صفحه قابل دریافت است. این خروجی debug است، نه release امضاشده.
+- این CI نتیجهٔ compile و JVM unit tests را ثابت می‌کند؛ تست iOS، instrumented Android، نصب دستگاهی و آزمون اپراتورها هنوز انجام نشده‌اند.
 - روی حداقل یک دستگاه واقعی، مسیر اتصال (Wi‑Fi، LTE، 5G)، تغییر شبکه، سوییچ برنامه‌ها و ۳۰ دقیقه idle/traffic را آزمایش کنید.
 - log زمان‌بندی‌شدهٔ هر فاز (resolution, rank, start core, establish, first proof) را در builds آزمایشی بسنجید؛ آدرس‌ها، credentialها و URLهای خصوصی را log نکنید.
 - برای بررسی قطع ناگهانی، نیاز است callbackهای `onAvailable/onLost` و علت health rotate در همان دستگاه با packet capture/DNS test مشاهده شوند. این بررسی صرفاً از کد ثابت نمی‌کند که provider/ISP یا سرور واقعی مقصر است.
