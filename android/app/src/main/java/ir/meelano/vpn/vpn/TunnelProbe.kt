@@ -4,7 +4,6 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.selects.onAwait
 import kotlinx.coroutines.selects.select
 import okhttp3.CacheControl
 import okhttp3.Callback

@@ -318,7 +318,7 @@ object NetGuard {
                     val identity = sni.ifBlank { host }
                     // SNI is a DNS hostname, not an IP literal. Hostname verification still runs
                     // for both names and IPs against the identity passed to createSocket above.
-                    if (!identity.contains(':') && !IP.matches(identity)) {
+                    if (!identity.contains(':') && parseIpv4Literal(identity) == null) {
                         p.serverNames = mutableListOf(javax.net.ssl.SNIHostName(identity))
                     }
                     p.endpointIdentificationAlgorithm = "HTTPS"
