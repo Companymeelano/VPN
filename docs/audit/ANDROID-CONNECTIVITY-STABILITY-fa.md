@@ -6,6 +6,10 @@
 2. **resolver pinning یک fallback ناامن داشت.** اگر رشته‌های IP پین‌شده همگی نامعتبر بودند، `pinnedClient` به DNS سیستم برمی‌گشت. این هم pinning را نقض می‌کرد و هم می‌توانست نام feed را از مسیر موردنظر خارج کند. تابع تشخیص IPv4 نیز `InetAddress.getByName` داشت و برای نام دامنه DNS انجام می‌داد.
 3. **لغو DoH می‌توانست به‌صورت «پاسخ خالی» دیده شود.** دور `runCatching` در شاخهٔ DoH استثنای cancellation را هم می‌گرفت؛ نتیجه می‌توانست کار لغوشده را به ادامهٔ fallback سوق دهد.
 
+## یافتهٔ تکمیلی: deep link پروتکل پشتیبانی‌نشده
+
+`MainActivity` و manifest، URIهای `hy2` و `hysteria2` را به‌عنوان ورودی قابل‌قبول تبلیغ می‌کردند؛ اما `NodeUri` آن‌ها را رد می‌کرد و Xray profile builder نیز این پروتکل‌ها را پشتیبانی نمی‌کند. این باعث می‌شد با لمس لینک، برنامه باز شود ولی کانفیگ به اتصال قابل‌استفاده تبدیل نشود. schemeهای مذکور از intent filter و فهرست import برداشته شدند و تست رگرسیون اضافه شد؛ پشتیبانی واقعی از Hysteria2 نیازمند engine مجزا و آزمون integration است، نه صرفاً پذیرش URI.
+
 ## اصلاحات این مرحله
 
 - برای proof نخستین اتصال، `runUntilUsable()` اکنون با اولین پاسخ HTTPS معتبر و موردانتظار برمی‌گردد؛ درخواست‌های باقیمانده با خود `OkHttp Call.cancel()` لغو می‌شوند و کل proof یک سقف ۸ ثانیه‌ای دارد. بررسی کامل چند endpoint برای health و کیفیت حفظ شده است. در نتیجه کاربر برای جواب‌دادن همهٔ سرویس‌های probe منتظر نمی‌ماند و candidate مرده یک دور دو‌بارهٔ نامحدود نمی‌گیرد.
@@ -28,8 +32,8 @@
 ## وضعیت اعتبارسنجی CI
 
 - در اجرای نخست CI، کامپایل Kotlin خطاهای واقعی پیدا کرد: import ناموجود `selects.onAwait`، import جاافتادهٔ `awaitAll`، و ارجاع به regex تعریف‌نشدهٔ `IP`. هر سه اصلاح شدند.
-- اجرای workflow دستی با `variant=debug` و `core_linked=true` روی commit `58264acaf80d88fdea4747c01440bb5ea47242a9` موفق شد: مرحلهٔ unit test، build و بررسی قرارداد bridge همگی سبز بودند. APK debug به‌صورت artifact با نام `meelano-apk-debug` (حدود 97 MB) در اجرای GitHub Actions قرار گرفت: `https://github.com/Companymeelano/VPN/actions/runs/51824884340`.
-- دریافت artifact به workspace از این محیط به علت EOF در دانلود storage میزبان GitHub شکست خورد؛ فایل از بخش Artifacts همان صفحه قابل دریافت است. این خروجی debug است، نه release امضاشده.
+- اجرای workflow دستی با `variant=debug` و `core_linked=true` روی commit `cae6b85aa1a87ea3dfc46231a04b43163ca5c959` موفق شد؛ شامل unit tests، build و بررسی قرارداد bridge پس از اصلاح deep-link است. Artifact تازهٔ `meelano-apk-debug` در `https://github.com/Companymeelano/VPN/actions/runs/51825643444` قرار دارد.
+- اجرای پیشین نیز در `58264acaf80d88fdea4747c01440bb5ea47242a9` سبز شد. دریافت artifact به workspace از این محیط به علت EOF در دانلود storage میزبان GitHub شکست خورد؛ فایل از بخش Artifacts صفحهٔ اجرای اخیر قابل دریافت است. این خروجی debug است، نه release امضاشده.
 - این CI نتیجهٔ compile و JVM unit tests را ثابت می‌کند؛ تست iOS، instrumented Android، نصب دستگاهی و آزمون اپراتورها هنوز انجام نشده‌اند.
 - روی حداقل یک دستگاه واقعی، مسیر اتصال (Wi‑Fi، LTE، 5G)، تغییر شبکه، سوییچ برنامه‌ها و ۳۰ دقیقه idle/traffic را آزمایش کنید.
 - log زمان‌بندی‌شدهٔ هر فاز (resolution, rank, start core, establish, first proof) را در builds آزمایشی بسنجید؛ آدرس‌ها، credentialها و URLهای خصوصی را log نکنید.
