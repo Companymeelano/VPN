@@ -6,11 +6,11 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -31,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.res.painterResource
@@ -46,7 +44,7 @@ import ir.meelano.vpn.ui.theme.LocalMotionPrefs
 import ir.meelano.vpn.ui.theme.LocalPalette
 import kotlinx.coroutines.delay
 
-/** A short, skippable brand introduction. It never controls the VPN service lifecycle. */
+/** A brief, skippable brand introduction with a readable creator credit. */
 @Composable
 fun LaunchScreen(onDone: () -> Unit) {
     val p = LocalPalette.current
@@ -54,15 +52,15 @@ fun LaunchScreen(onDone: () -> Unit) {
     val opacity = remember(reduced) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) {
         if (!reduced) opacity.animateTo(1f, tween(350))
-        delay(if (reduced) 300L else 850L)
+        // Give the author credit enough time to be read, without trapping the user on a splash.
+        delay(if (reduced) 2_000L else 3_250L)
         onDone()
     }
     BackHandler { onDone() }
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(p.surfaceHigh, p.bg, p.well)))
-            .clickable(onClickLabel = stringResource(R.string.splash_skip), onClick = onDone)
-            .padding(horizontal = 24.dp, vertical = 20.dp),
+            .padding(horizontal = 24.dp, vertical = 16.dp),
         contentAlignment = Alignment.Center,
     ) {
         val compact = maxHeight < 460.dp
@@ -92,14 +90,49 @@ fun LaunchScreen(onDone: () -> Unit) {
                 Text("MILAD VPN", color = p.text, fontSize = if (compact) 25.sp else 32.sp,
                     fontWeight = FontWeight.Bold, letterSpacing = 1.sp, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.height(if (compact) 8.dp else 18.dp))
-            Text(stringResource(R.string.splash_creator), color = p.muted, fontSize = 13.sp,
-                textAlign = TextAlign.Center)
-            Spacer(Modifier.height(4.dp))
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                Text("Milad Yaghoobi", color = p.accent, fontSize = if (compact) 17.sp else 20.sp,
-                    fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, maxLines = 1)
+            Spacer(Modifier.height(if (compact) 10.dp else 18.dp))
+            val creditShape = RoundedCornerShape(20.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(0.94f)
+                    .shadow(12.dp, creditShape, ambientColor = p.accent.copy(alpha = 0.24f))
+                    .clip(creditShape)
+                    .background(Brush.horizontalGradient(listOf(p.surfaceHigh, p.well)))
+                    .border(1.dp, p.accent.copy(alpha = 0.48f), creditShape)
+                    .padding(horizontal = 18.dp, vertical = if (compact) 12.dp else 16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center,
+            ) {
+                Box(
+                    Modifier.size(if (compact) 42.dp else 50.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(p.accent.copy(alpha = 0.14f))
+                        .border(1.dp, p.accent.copy(alpha = 0.35f), RoundedCornerShape(16.dp)),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("M", color = p.accent, fontSize = if (compact) 22.sp else 26.sp,
+                        fontWeight = FontWeight.Black)
+                }
+                Spacer(Modifier.size(14.dp))
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text(stringResource(R.string.splash_creator), color = p.muted,
+                        fontSize = if (compact) 12.sp else 13.sp, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(3.dp))
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Text("Milad Yaghoobi", color = p.text,
+                            fontSize = if (compact) 17.sp else 20.sp,
+                            fontWeight = FontWeight.Bold, maxLines = 1)
+                    }
+                }
             }
+            Spacer(Modifier.height(if (compact) 12.dp else 20.dp))
+            MeelanoButton(
+                label = stringResource(R.string.splash_skip),
+                onClick = onDone,
+                modifier = Modifier.fillMaxWidth(0.94f),
+                size = BtnSize.Medium,
+                tone = BtnTone.Primary,
+                fill = true,
+            )
         }
     }
 }
