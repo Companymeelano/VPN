@@ -1,6 +1,5 @@
 package ir.meelano.vpn.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Image
@@ -42,9 +41,8 @@ import androidx.compose.ui.unit.sp
 import ir.meelano.vpn.R
 import ir.meelano.vpn.ui.theme.LocalMotionPrefs
 import ir.meelano.vpn.ui.theme.LocalPalette
-import kotlinx.coroutines.delay
 
-/** A brief, skippable brand introduction with a readable creator credit. */
+/** Brand welcome. Entry is explicit: the user advances with the primary button. */
 @Composable
 fun LaunchScreen(onDone: () -> Unit) {
     val p = LocalPalette.current
@@ -52,11 +50,7 @@ fun LaunchScreen(onDone: () -> Unit) {
     val opacity = remember(reduced) { Animatable(if (reduced) 1f else 0f) }
     LaunchedEffect(reduced) {
         if (!reduced) opacity.animateTo(1f, tween(350))
-        // Give the author credit enough time to be read, without trapping the user on a splash.
-        delay(if (reduced) 2_000L else 3_250L)
-        onDone()
     }
-    BackHandler { onDone() }
     BoxWithConstraints(
         Modifier.fillMaxSize()
             .background(Brush.verticalGradient(listOf(p.surfaceHigh, p.bg, p.well)))

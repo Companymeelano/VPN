@@ -51,6 +51,9 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     /** Real per-stage sync counters for the 3D progress dials (data/SyncProgress). */
     val syncProgress: StateFlow<ir.meelano.vpn.data.SyncProgress> = repo.syncProgress.stateIn(
         viewModelScope, SharingStarted.Eagerly, ir.meelano.vpn.data.SyncProgress.IDLE)
+    private val _startupSyncing = MutableStateFlow(false)
+    val startupSyncing: StateFlow<Boolean> = _startupSyncing
+    private var startupSyncStarted = false
     val phase: StateFlow<ConnectPhase> = MeelanoVpnService.phase
     val traffic: StateFlow<Traffic> = MeelanoVpnService.traffic
     val pathQuality = MeelanoVpnService.pathQuality
@@ -273,6 +276,20 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
             val vipJob = async { runCatching { repo.refresh("vip") } }
             val freeJob = async { runCatching { repo.refresh("free") } }
             vipJob.await(); freeJob.await()
+        }
+    }
+
+    /** The splash CTA starts one real initial refresh and keeps the welcome loader alive until both feeds finish. */
+    fun startInitialServerSync() {
+        if (startupSyncStarted) return
+        startupSyncStarted = true
+        _startupSyncing.value = true
+        viewModelScope.launch {
+            try {
+                refreshBoth().join()
+            } finally {
+                _startupSyncing.value = false
+            }
         }
     }
 

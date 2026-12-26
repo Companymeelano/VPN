@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import ir.meelano.vpn.data.AppSettings
 import ir.meelano.vpn.ui.HomeScreen
 import ir.meelano.vpn.ui.LaunchScreen
+import ir.meelano.vpn.ui.StartupLoadingScreen
 import ir.meelano.vpn.ui.VpnViewModel
 import ir.meelano.vpn.ui.theme.AppThemeMode
 import ir.meelano.vpn.ui.theme.MeelanoTheme
@@ -60,9 +61,16 @@ class MainActivity : ComponentActivity() {
                 reducedMotion = AppSettings.reducedMotion,
             ) {
                 val consent by vm.consent.collectAsState()
+                val startupSyncing by vm.startupSyncing.collectAsState()
+                val syncProgress by vm.syncProgress.collectAsState()
                 LaunchedEffect(consent) { consent?.let { vpnConsent.launch(it) } }
                 if (showLaunch) {
-                    LaunchScreen(onDone = { showLaunch = false })
+                    LaunchScreen(onDone = {
+                        showLaunch = false
+                        vm.startInitialServerSync()
+                    })
+                } else if (startupSyncing) {
+                    StartupLoadingScreen(progress = syncProgress)
                 } else {
                     LaunchedEffect(Unit) { askNotificationPermissionIfNeeded() }
                     HomeScreen(vm)
