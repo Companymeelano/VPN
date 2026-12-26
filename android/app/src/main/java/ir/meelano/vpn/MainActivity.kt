@@ -44,9 +44,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Imports and shortcuts go directly to their destination; rotation never repeats the intro.
-        showLaunch = savedInstanceState == null && intent?.data == null &&
-            intent?.getStringExtra("ShortcutAction") == null
+        // A fresh foreground entry always gets the explicit welcome step; imports are queued first
+        // and applied locally while the user is on the splash. Rotation never repeats the intro.
+        showLaunch = savedInstanceState == null
         handleShortcut(intent)
 
         setContent {
@@ -81,7 +81,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        showLaunch = false
+        showLaunch = true
         handleShortcut(intent)
     }
 
