@@ -50,6 +50,12 @@ class NodeUriTest {
     }
 
     @Test
+    fun protocolsNotImplementedByLinkedXrayCoreAreNotImported() {
+        assertNull(NodeUri.parseUri("hysteria2://password@203.0.113.9:443?sni=example.org"))
+        assertNull(NodeUri.parseUri("hy2://password@203.0.113.9:443?sni=example.org"))
+    }
+
+    @Test
     fun tunnelWithoutSecretIsRefusedNotHalfBuilt() {
         // a vless node needs its uuid; trojan/hy2 need the password - a row the core cannot dial must not
         // reach the list at all, because the user would blame the app for a broken config
@@ -107,6 +113,17 @@ class NodeUriTest {
     @Test
     fun unknownCipherIsNotSilentlyAccepted() {
         assertNull(NodeUri.parseUri("ss:**@1.1.1.1:8388"))
+    }
+
+    @Test
+    fun insecureFlagsAreRejectedAcrossShareLinkFormats() {
+        assertNull(NodeUri.parseUri("ss://aes-256-gcm:pw@1.1.1.1:443?security=tls&allowInsecure=true"))
+        val body = """{"add":"1.1.1.1","port":"443","id":"u","tls":"tls","allowInsecure":true}"""
+        val encoded = java.util.Base64.getEncoder().encodeToString(body.toByteArray(Charsets.UTF_8))
+        assertNull(NodeUri.parseUri("vmess://$encoded"))
+        assertNull(NodeUri.ssCredentials("aes-256-gcm:"))
+        assertNull(NodeUri.ssCredentials("aes-256-gcm:bad\npassword"))
+        assertNotNull(NodeUri.ssCredentials("aes-256-gcm:good"))
     }
 
     /* ------------------------------------------------------------------ vmess */

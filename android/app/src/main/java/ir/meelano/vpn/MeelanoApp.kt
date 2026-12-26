@@ -14,6 +14,9 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 
 /**
  * Process start-up. Everything here is off the main thread except the two things that must not be:
@@ -62,11 +65,17 @@ class MeelanoApp : Application() {
         // and a full resolver budget per node. All six in parallel, fire-and-forget; a failure
         // costs nothing (the connect path resolves again anyway).
         appScope.launch {
-            delay(2_500)                    // same cold-start courtesy as the update check above
+            delay(1_500)                    // don't compete with Android's first-frame work
             runCatching {
-                val nodes = (FeedHolder.repo.vip.value + FeedHolder.repo.free.value).distinctBy { it.host }
+                // Cache restore/feed fetch may finish later than this delay. Wait briefly for the
+                // first real candidates instead of warming an empty list once and never retrying.
+                val current = FeedHolder.repo.vip.value + FeedHolder.repo.free.value
+                val nodes = if (current.isNotEmpty()) current else withTimeoutOrNull(4_000) {
+                    combine(FeedHolder.repo.vip, FeedHolder.repo.free) { vip, free -> vip + free }
+                        .first { it.isNotEmpty() }
+                } ?: emptyList()
                 coroutineScope {
-                    nodes.take(6).map { node ->
+                    nodes.distinctBy { it.host }.take(6).map { node ->
                         async {
                             runCatching { ir.meelano.vpn.net.SmartResolver.resolve(node.host) }
                         }

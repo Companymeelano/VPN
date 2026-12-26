@@ -786,7 +786,7 @@ jobs:
           else
             case "$GITHUB_REF" in
               refs/tags/*) tag="${GITHUB_REF_NAME}" ;;
-              *) tag="apk-$(date -u +%Y%m%d-%H%M)-${VARIANT}" ;;
+              *) tag="apk-$(date -u +%Y%m%d-%H%M)-${VARIANT}"; target="$GITHUB_SHA" ;;
             esac
           fi
           # فقط ۶۴ هگز، نه قالبِ sha256sum: Version.php::checksum() همین را می‌خواهد (هرچند از
@@ -794,6 +794,9 @@ jobs:
           printf '%s\n' "$SHA" > "$FILE.sha256"
           printf '%s\n' "$USHA" > "$UFILE.sha256"
           pre=""
+          # A manually dispatched branch build is an evaluation release, not the stable latest.
+          # Its tag must also point at the exact commit built, not the default branch tip.
+          if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then pre="--prerelease"; fi
           case "$tag" in *alpha*|*beta*|*rc*) pre="--prerelease" ;; esac
           {
             echo "بیلد \`${VARIANT}\` از کامیت \`${GITHUB_SHA::7}\` — تگ \`$tag\`"

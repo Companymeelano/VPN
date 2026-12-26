@@ -21,6 +21,8 @@ on:
       - 'ios/**'
       - 'android/app/src/main/res/**'
       - 'android/app/src/main/java/ir/meelano/vpn/ui/theme/**'
+      - 'android/app/src/main/java/ir/meelano/vpn/net/**'
+      - 'android/app/src/test/java/ir/meelano/vpn/net/**'
       - '.github/workflows/checks.yml'
   pull_request:
     branches: [main]
@@ -32,6 +34,8 @@ on:
       - 'ios/**'
       - 'android/app/src/main/res/**'
       - 'android/app/src/main/java/ir/meelano/vpn/ui/theme/**'
+      - 'android/app/src/main/java/ir/meelano/vpn/net/**'
+      - 'android/app/src/test/java/ir/meelano/vpn/net/**'
       - '.github/workflows/checks.yml'
 
 permissions:
@@ -121,3 +125,5 @@ jobs:
         # بدون مک‌بیلدن: همان نگهبانی که check-comments.py برای کاتلین است، برای سوئیفت. ساخت واقعی
         # اپ و تست‌های منطقی در ios.yml روی macOS می‌آید؛ این‌جا فقط ساختار فایل‌ها در ۵ ثانیه.
         run: python3 tools/check-swift.py
+      - name: validate iOS OTA manifest generator
+        run: python3 -m unittest discover -s tools/tests -v

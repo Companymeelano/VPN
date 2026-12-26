@@ -37,8 +37,8 @@ object NodeUri {
 
     /**
      * Protocols this app can hand to a core. Anything else is refused, not half-built.
-     * `hysteria2` is the long spelling AndroidManifest declares in its intent filter, so the share
-     * sheet can hand us one; it normalises to `hy2`, which is what `CoreApi` and `Ladder` speak.
+     * Hysteria2/Hy2 is intentionally absent: the shipped Xray profile builder does not implement
+     * that protocol, so accepting its URI would create a node that can never connect.
      */
     private val TUNNEL_SCHEMES = setOf("vless", "vmess", "trojan", "ss", "http", "https", "socks5", "socks5h", "socks")
 
@@ -115,6 +115,8 @@ object NodeUri {
         val remark = unescape(rest.substringAfter('#', ""))
         rest = rest.substringBefore('#')
         val q = parseQuery(rest.substringAfter('?', ""))
+        // Do not silently accept an explicit request to bypass certificate verification, including SS links.
+        if (listOf("allowinsecure", "insecure").any { isTrueFlag(q[it]) }) return null
         val authority = rest.substringBefore('?')
         val cred = authority.substringBefore('@', "")
         val hostPort = authority.substringAfterLast('@')
@@ -138,6 +140,9 @@ object NodeUri {
         if (scheme == "vmess") {
             val j = decodeBase64(cred.ifBlank { authority }) ?: return null
             val o = MiniJson.parse(j) as? Map<*, *> ?: return null
+            if (o.entries.any { (key, value) ->
+                    key is String && key.lowercase(Locale.ROOT) in setOf("allowinsecure", "insecure") && isTrueFlag(value)
+                }) return null
             // the classic vmess bug: dialing `host` (a CDN front, meant for the Host header) instead of
             // `add`. It connects to something and blames nothing, so every node in existence looks alive.
             val h = (o["add"] ?: o["address"])?.toString()?.ifBlank { null } ?: return null
@@ -186,8 +191,6 @@ object NodeUri {
                 // None of these dial without their secret - trojan/hy2 need the password, vless the uuid.
                 // A half-built row is worse than no row: the user taps it, it fails, and the app is to blame.
                 if (secret == null) return null
-                if (q["allowinsecure"] == "1" || q["allowinsecure"]?.equals("true", true) == true ||
-                    q["insecure"] == "1" || q["insecure"]?.equals("true", true) == true) return null
                 base.copy(
                     id = id(scheme, host, port, secret ?: q["pbk"], q["sid"]),
                     userId = if (scheme == "vless") secret else null,
@@ -215,6 +218,13 @@ object NodeUri {
                 )
             }
         }
+    }
+
+    private fun isTrueFlag(value: Any?): Boolean = when (value) {
+        is Boolean -> value
+        is Number -> value.toDouble() == 1.0
+        is String -> value.trim().equals("true", ignoreCase = true) || value.trim() == "1"
+        else -> false
     }
 
     /** `ip:port`, `user:pass@ip:port`, `ip:port:user:pass`, and the `socks5://…` spelling. */
@@ -261,7 +271,9 @@ object NodeUri {
         if (cred.isBlank()) return null
         val direct = cred.split(':', limit = 2)
         if (direct.size == 2 && direct[0].trim().lowercase(Locale.ROOT) in SS_METHODS) {
-            return direct[0].trim().lowercase(Locale.ROOT) to direct[1]
+            val password = direct[1]
+            if (password.isBlank() || password.any { it.code < 0x20 || it.code == 0x7F }) return null
+            return direct[0].trim().lowercase(Locale.ROOT) to password
         }
         val decoded = decodeBase64(cred) ?: return null
         val parts = decoded.split(':', limit = 2)

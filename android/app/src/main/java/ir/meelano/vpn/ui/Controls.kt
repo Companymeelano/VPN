@@ -305,7 +305,7 @@ fun MeelanoButton(
                     Comet(size = size.icon, inkIn = inkColor)
                     Spacer(Modifier.width(size.hPad * 0.6f))
                 } else if (iconRes != 0) {
-                    Icon(painterResource(iconRes), null, Modifier.size(size.icon), tint = inkColor)
+                    AppSectionGlyph(iconRes, Modifier.size(size.icon), tint = inkColor)
                     Spacer(Modifier.width(size.hPad * 0.6f))
                 }
                 Text(
@@ -379,7 +379,7 @@ fun MeelanoActionCard(
                     .border(1.dp, accent.copy(alpha = 0.34f), RoundedCornerShape(12.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(painterResource(iconRes), null, Modifier.size(17.dp), tint = accent)
+                AppSectionGlyph(iconRes, Modifier.size(21.dp), tint = accent)
             }
             Spacer(Modifier.width(11.dp))
         }
@@ -464,11 +464,11 @@ fun MeelanoIconButton(
             .clickable(interactionSource = src, indication = null, enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painterResource(iconRes),
-            contentDescription,
-            Modifier.size(sizeDp * 0.46f),
+        AppSectionGlyph(
+            iconRes,
+            Modifier.size(sizeDp * 0.48f),
             tint = if (prominent) p.accentInk else tint,
+            contentDescription = contentDescription,
         )
     }
 }
@@ -906,7 +906,7 @@ fun MeelanoEmptyState(
                 .border(1.dp, hairlineEdge(p), RoundedCornerShape(20.dp)),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(painterResource(iconRes), null, Modifier.size(24.dp), tint = p.accent.copy(alpha = 0.9f))
+            AppSectionGlyph(iconRes, Modifier.size(24.dp), tint = p.accent.copy(alpha = 0.9f))
         }
         Spacer(Modifier.height(12.dp))
         Text(title, color = p.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)

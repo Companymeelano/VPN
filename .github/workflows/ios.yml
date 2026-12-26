@@ -163,10 +163,9 @@ jobs:
           test -d "$app/PlugIns/MeelanoVPNTunnel.appex"
           rm -rf Payload && mkdir Payload
           cp -R "$app" Payload/
-          name="meelano-ios-${{ github.ref_name }}-unsigned.ipa"
-          if [[ "${{ github.ref }}" != refs/tags/* ]]; then
-            name="meelano-ios-2.6.0-206000-unsigned.ipa"
-          fi
+          version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$app/Info.plist")
+          build=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$app/Info.plist")
+          name="meelano-ios-${version}-${build}-unsigned.ipa"
           zip -qry "$name" Payload
           shasum -a 256 "$name" | awk '{print "sha256=" $1}' >> "$GITHUB_OUTPUT"
           echo "ipa=$name" >> "$GITHUB_OUTPUT"
@@ -179,6 +178,22 @@ jobs:
           name: meelano-ios-unsigned
           path: ${{ steps.ipa.outputs.ipa }}
           if-no-files-found: error
+
+      # A workflow_dispatch build gets a public, direct GitHub Release asset URL. Actions
+      # artifacts themselves require authentication even when the repository is public.
+      - name: publish a public unsigned iOS test prerelease
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="ios-test-${GITHUB_RUN_ID}"
+          gh release create "$tag" "${{ steps.ipa.outputs.ipa }}" \
+            --repo "$GITHUB_REPOSITORY" \
+            --prerelease \
+            --title "iOS unsigned test build ${GITHUB_RUN_NUMBER}" \
+            --notes "Unsigned iOS test IPA from commit ${GITHUB_SHA}. Not installable on physical iPhones without Apple signing; current network mode has documented proxy-mode limitations."
+          echo "Public unsigned IPA: https://github.com/${GITHUB_REPOSITORY}/releases/download/${tag}/${{ steps.ipa.outputs.ipa }}" >> "$GITHUB_STEP_SUMMARY"
 
       - name: attach IPA to the GitHub release (tags only)
         if: startsWith(github.ref, 'refs/tags/')

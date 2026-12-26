@@ -88,9 +88,9 @@ export default function App(): JSX.Element {
       <TitleBar />
       <div className="body">
         <nav className="rail">
-          <RailButton id="connect" tab={tab} setTab={setTab} label="اتصال" icon="◉" />
-          <RailButton id="servers" tab={tab} setTab={setTab} label="سرورها" icon="⬡" />
-          <RailButton id="settings" tab={tab} setTab={setTab} label="تنظیمات" icon="⚙" />
+          <RailButton id="connect" tab={tab} setTab={setTab} label="اتصال" icon="connect" />
+          <RailButton id="servers" tab={tab} setTab={setTab} label="سرورها" icon="servers" />
+          <RailButton id="settings" tab={tab} setTab={setTab} label="تنظیمات" icon="settings" />
           <div className="rail-spacer" />
           <div className="rail-version">{lri("v" + snap.appVersion)}</div>
         </nav>
@@ -143,8 +143,13 @@ function TitleBar(): JSX.Element {
   return (
     <header className="titlebar">
       <div className="titlebar-brand">
-        <span className="brand-mark">M</span>
-        <span className="brand-name">MA VPN</span>
+        <span className="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" focusable="false">
+            <path d="M12 2.7 19.2 5.5l-.4 6.1c-.3 4.1-3.4 7.2-6.8 9.2-3.4-2-6.5-5.1-6.8-9.2l-.4-6.1L12 2.7Z" />
+            <path d="M9.5 10.7V9.4a2.5 2.5 0 0 1 5 0v1.3M8.8 10.7h6.4v5.1H8.8zM12 12.3v1.8" />
+          </svg>
+        </span>
+        <span className="brand-name">MILAD VPN</span>
       </div>
       <div className="titlebar-drag" />
       <div className="titlebar-controls">
@@ -164,12 +169,19 @@ function RailButton(props: {
   tab: Tab;
   setTab: (t: Tab) => void;
   label: string;
-  icon: string;
+  icon: Tab;
 }): JSX.Element {
   const active = props.tab === props.id;
+  const glyph = props.icon === "connect" ? (
+    <svg viewBox="0 0 24 24" focusable="false"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Z" /><path d="M12 7v5l3 2" /></svg>
+  ) : props.icon === "servers" ? (
+    <svg viewBox="0 0 24 24" focusable="false"><rect x="4" y="4" width="16" height="6" rx="1.5" /><rect x="4" y="14" width="16" height="6" rx="1.5" /><path d="M7 7h.01M7 17h.01M11 7h6M11 17h6" /></svg>
+  ) : (
+    <svg viewBox="0 0 24 24" focusable="false"><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4m9.2 9.2L18 18m0-12-1.4 1.4m-9.2 9.2L6 18" /><circle cx="12" cy="12" r="4.2" /></svg>
+  );
   return (
     <button className={`rail-btn${active ? " active" : ""}`} onClick={() => props.setTab(props.id)}>
-      <span className="rail-icon">{props.icon}</span>
+      <span className="rail-icon" aria-hidden="true">{glyph}</span>
       <span>{props.label}</span>
     </button>
   );
@@ -213,13 +225,13 @@ function ConnectPanel(props: {
         <h1 className="hero-state">
           {conn.status === "idle" && "آماده‌ی اتصال"}
           {conn.status === "connecting" && `در حال اتصال به ${conn.node}…`}
-          {conn.status === "connected" && "متصل شد ✓"}
+          {conn.status === "connected" && (conn.systemProxyActive ? "پراکسی فعال است ✓" : "پراکسی محلی آماده است؛ تنظیم سیستم فعال نیست")}
           {conn.status === "reconnecting" && "اتصال مجدد…"}
           {conn.status === "error" && "خطا در اتصال"}
         </h1>
         <p className="hero-sub">
           {conn.status === "connecting" && conn.step}
-          {conn.status === "connected" && `سرور ${lri(conn.node)} · پینگ ${formatMs(conn.latencyMs)}`}
+          {conn.status === "connected" && `سرور ${lri(conn.node)} · زمان TCP ${conn.latencyMs === null ? "—" : formatMs(conn.latencyMs)}`}
           {conn.status === "reconnecting" && conn.reason}
           {conn.status === "error" && conn.message}
           {conn.status === "idle" && (snap.nodes.length > 0 ? `سرور انتخاب‌شده: ${activeName}` : "ابتدا لینک اشتراک را وارد کنید")}
@@ -234,7 +246,7 @@ function ConnectPanel(props: {
 
       <section className="stats">
         <StatCard label="مدت اتصال" value={connected ? formatDuration((now - conn.since) / 1000) : lri("—")} />
-        <StatCard label="پینگ" value={connected ? formatMs(conn.latencyMs) : lri("—")} />
+        <StatCard label="زمان TCP" value={connected && conn.latencyMs !== null ? formatMs(conn.latencyMs) : lri("—")} />
         <StatCard label="پروکسی سیستم" value={snap.settings.systemProxy ? "فعال" : "غیرفعال"} />
         <StatCard label="حالت ضدفیلتر" value={REGIME_LABELS[snap.settings.regime]} />
       </section>
@@ -443,6 +455,21 @@ function SettingsPanel({
         <Row label="دسترسی شبکه‌ی محلی (LAN)">
           <Toggle on={s.lanAccess} onChange={(v) => void patch({ lanAccess: v })} />
         </Row>
+      </section>
+
+      <section className="card set-card">
+        <h3>DNS سرویس‌ها</h3>
+        <Row label="اولویت DNS رمزگذاری‌شده">
+          <div className="chips">
+            {(["auto", "cloudflare", "google"] as const).map((id) => (
+              <button key={id} className={`chip${(s.dnsProvider ?? "auto") === id ? " chip-on" : ""}`}
+                onClick={() => void patch({ dnsProvider: id })}>
+                {id === "auto" ? "خودکار" : id === "cloudflare" ? lri("Cloudflare") : lri("Google")}
+              </button>
+            ))}
+          </div>
+        </Row>
+        <p className="muted">برای اعمال، دوباره متصل شوید. این تنظیم فقط DNS برنامه‌های عبوری از پروکسی را تغییر می‌دهد؛ DNS به‌تنهایی دسترسی به سرویس‌های محدود را تضمین نمی‌کند.</p>
       </section>
 
       <section className="card set-card">

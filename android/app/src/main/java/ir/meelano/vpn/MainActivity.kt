@@ -12,10 +12,14 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import ir.meelano.vpn.data.AppSettings
 import ir.meelano.vpn.ui.HomeScreen
+import ir.meelano.vpn.ui.LaunchScreen
+import ir.meelano.vpn.ui.StartupLoadingScreen
 import ir.meelano.vpn.ui.VpnViewModel
 import ir.meelano.vpn.ui.theme.AppThemeMode
 import ir.meelano.vpn.ui.theme.MeelanoTheme
@@ -29,6 +33,7 @@ import ir.meelano.vpn.ui.theme.MeelanoTheme
 class MainActivity : ComponentActivity() {
 
     private val vm: VpnViewModel by viewModels()
+    private var showLaunch by mutableStateOf(false)
 
     private val vpnConsent =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -39,7 +44,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        askNotificationPermissionIfNeeded()
+        // A fresh foreground entry always gets the explicit welcome step; imports are queued first
+        // and applied locally while the user is on the splash. Rotation never repeats the intro.
+        showLaunch = savedInstanceState == null
         handleShortcut(intent)
 
         setContent {
@@ -54,14 +61,27 @@ class MainActivity : ComponentActivity() {
                 reducedMotion = AppSettings.reducedMotion,
             ) {
                 val consent by vm.consent.collectAsState()
+                val startupSyncing by vm.startupSyncing.collectAsState()
+                val syncProgress by vm.syncProgress.collectAsState()
                 LaunchedEffect(consent) { consent?.let { vpnConsent.launch(it) } }
-                HomeScreen(vm)
+                if (showLaunch) {
+                    LaunchScreen(onDone = {
+                        showLaunch = false
+                        vm.startInitialServerSync()
+                    })
+                } else if (startupSyncing) {
+                    StartupLoadingScreen(progress = syncProgress)
+                } else {
+                    LaunchedEffect(Unit) { askNotificationPermissionIfNeeded() }
+                    HomeScreen(vm)
+                }
             }
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        showLaunch = true
         handleShortcut(intent)
     }
 
@@ -86,8 +106,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private companion object {
-        // "hy2" is the widely deployed alias for the very same hysteria2 scheme - lists that use
-        // the short form previously fell through to the no-op else and opened the app silently.
-        val IMPORT_SCHEMES = setOf("vless", "vmess", "trojan", "ss", "hysteria2", "hy2")
+        // Only advertise deep-link formats that NodeUri and the linked Xray profile builder can
+        // actually import. Hysteria2/Hy2 is not supported by this Xray engine; claiming its URI
+        // caused the app to open and silently reject a configuration.
+        val IMPORT_SCHEMES = setOf("vless", "vmess", "trojan", "ss")
     }
 }

@@ -4,6 +4,7 @@ import android.util.Log
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.TimeUnit
@@ -29,6 +30,16 @@ import org.json.JSONObject
  * path worked, we know with certainty that the resolver lied. That fact is worth more than any
  * number in the feed, because it changes what the app does, not just what it shows.
  */
+internal fun parseIpv4Literal(value: String): Inet4Address? {
+    val parts = value.split('.')
+    if (parts.size != 4) return null
+    val octets = parts.map { part ->
+        if (part.isEmpty() || part.length > 3 || (part.length > 1 && part[0] == '0') || part.any { it !in '0'..'9' }) return null
+        part.toIntOrNull()?.takeIf { it in 0..255 } ?: return null
+    }
+    return InetAddress.getByAddress(ByteArray(4) { octets[it].toByte() }) as? Inet4Address
+}
+
 object NetGuard {
 
     private const val TAG = "NetGuard"
@@ -75,9 +86,13 @@ object NetGuard {
     var socketProtect: (java.net.Socket) -> Boolean = { true }
 
     private fun protectedSocketFactory(): javax.net.SocketFactory = object : javax.net.SocketFactory() {
-        override fun createSocket(): java.net.Socket = java.net.Socket().also { socketProtect(it) }
+        private fun protectedSocket(): java.net.Socket = ProtectedSockets.create(socketProtect)
+        override fun createSocket(): java.net.Socket = protectedSocket()
         override fun createSocket(host: String, port: Int): java.net.Socket =
-            java.net.Socket().also { socketProtect(it) }.also { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+            protectedSocket().also {
+                try { it.connect(java.net.InetSocketAddress(host, port), 5_000) }
+                catch (e: Exception) { runCatching { it.close() }; throw e }
+            }
         override fun createSocket(host: String, port: Int, localHost: java.net.InetAddress, localPort: Int): java.net.Socket =
             createSocket(host, port)
         override fun createSocket(address: java.net.InetAddress, port: Int): java.net.Socket =
@@ -95,8 +110,7 @@ object NetGuard {
      * budget on every candidate attempt of every reconnect (orderCandidates used to serialise
      * exactly that).
      */
-    private class Cached(val expiresAt: Long, val ips: List<String>)
-    private val dnsCache = Collections.synchronizedMap(HashMap<String, Cached>())
+    private val dnsCache = NetworkCache<List<String>>()
     private const val DNS_TTL_MS = 4L * 60_000L
     private const val DNS_NEG_TTL_MS = 30_000L
 
@@ -130,8 +144,11 @@ object NetGuard {
         .socketFactory(protectedSocketFactory())
         .dns(object : Dns {
             override fun lookup(hostname: String): List<InetAddress> {
-                val list = ips.mapNotNull { runCatching { InetAddress.getByName(it) }.getOrNull() }
-                return list.ifEmpty { Dns.SYSTEM.lookup(hostname) }
+                // A pinned client must never silently resolve through the system resolver. Besides
+                // defeating pinning, that fallback can leak the hostname and mask bad DoH answers.
+                val list = ips.mapNotNull(::parseIpv4Literal)
+                if (list.isEmpty()) throw UnknownHostException("pinned_dns_empty")
+                return list
             }
         })
         .build()
@@ -147,17 +164,15 @@ object NetGuard {
      * non-empty responder is remembered and asked first next time.
      */
     suspend fun doh(host: String): List<String> {
-        val now = System.currentTimeMillis()
-        dnsCache[host]?.let { c ->
-            if (now < c.expiresAt) return c.ips
-        }
+        val epoch = dnsCache.generation()
+        dnsCache.get(host, System.currentTimeMillis())?.let { return it }
         // Preferred resolver first, rest after — a pure ordering hint for the deadline loop below.
         val order = listOfNotNull(preferred) + DOH.filterNot { it == preferred }
         val started = System.currentTimeMillis()
         val answers: List<Pair<Tria, List<String>>> = coroutineScope {
             val jobs = order.map { t ->
                 async {
-                    t to runCatching {
+                    val answer = try {
                         val url = "https://" + t.host + t.path.format(host)
                         // pin the *resolver* by IP: the whole point is to bypass the local resolver
                         val client = dohClient.newBuilder().dns(singletonDns(t.ip)).build()
@@ -167,7 +182,12 @@ object NetGuard {
                                 .build()
                         ).execute().use { r -> if (r.isSuccessful) r.body?.string() else null }
                         parseAnswers(body)
-                    }.getOrDefault(emptyList())
+                    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                        throw cancelled
+                    } catch (_: Exception) {
+                        emptyList()
+                    }
+                    t to answer
                 }
             }
             // Await in list order but against ONE shared deadline: a straggler beyond the budget is
@@ -194,7 +214,7 @@ object NetGuard {
         // Positive entries live DNS_TTL_MS; a lookup that found nothing is remembered only briefly
         // (DNS_NEG_TTL_MS) so a resolver outage cannot pin a good hostname down.
         val ttl = if (ranked.isEmpty()) DNS_NEG_TTL_MS else DNS_TTL_MS
-        dnsCache[host] = Cached(System.currentTimeMillis() + ttl, ranked)
+        dnsCache.putIfCurrent(host, ranked, System.currentTimeMillis() + ttl, epoch)
         return ranked
     }
 
@@ -217,12 +237,10 @@ object NetGuard {
         return runCatching {
             val arr = JSONObject(body).optJSONArray("Answer") ?: return emptyList()
             (0 until arr.length()).mapNotNull { i ->
-                arr.optJSONObject(i)?.optString("data")?.takeIf { it.isNotBlank() && IP.matches(it) }
+                arr.optJSONObject(i)?.optString("data")?.takeIf { parseIpv4Literal(it) != null }
             }
         }.getOrDefault(emptyList())
     }
-
-    private val IP = Regex("""^\d{1,3}(\.\d{1,3}){3}$""")
 
     /**
      * Which of these addresses is actually answering on this port, right now, from here.
@@ -246,7 +264,15 @@ object NetGuard {
         }
 
     private suspend fun List<kotlinx.coroutines.Deferred<Long>>.awaitAllSafe(capMs: Long): List<Long> =
-        map { runCatching { withTimeoutOrNull(capMs) { it.await() } ?: -1L }.getOrDefault(-1L) }
+        map { job ->
+            try {
+                withTimeoutOrNull(capMs) { job.await() } ?: -1L
+            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                -1L
+            }
+        }
 
     private fun probeOneWithRetry(host: String, port: Int, timeoutMs: Int): Long {
         val first = probeOne(host, port, timeoutMs)
@@ -257,7 +283,7 @@ object NetGuard {
         if (host.isBlank() || port !in 1..65535) return -1L
         val t0 = System.nanoTime()
         return runCatching {
-            Socket().use { s ->
+            ProtectedSockets.create(socketProtect).use { s ->
                 s.connect(InetSocketAddress(host, port), timeoutMs)
                 // RTT of a completed handshake is the honest floor for "this node is near you"
                 ((System.nanoTime() - t0) / 1_000_000L).coerceAtLeast(1L)
@@ -279,7 +305,7 @@ object NetGuard {
         if (host.isBlank() || port !in 1..65535) return -1L
         val t0 = System.nanoTime()
         return runCatching {
-            Socket().use { raw ->
+            ProtectedSockets.create(socketProtect).use { raw ->
                 raw.connect(InetSocketAddress(host, port), timeoutMs)
                 // SSLSocketFactory.createSocket is declared to return Socket (inherited from
                 // SocketFactory); the TLS knobs we need live on SSLSocket, so the cast is the point.
@@ -289,9 +315,13 @@ object NetGuard {
                 ssl.use { s ->
                     s.soTimeout = timeoutMs
                     val p: SSLParameters = s.sslParameters
-                    p.serverNames = mutableListOf(
-                        javax.net.ssl.SNIHostName(sni.ifBlank { host })
-                    )
+                    val identity = sni.ifBlank { host }
+                    // SNI is a DNS hostname, not an IP literal. Hostname verification still runs
+                    // for both names and IPs against the identity passed to createSocket above.
+                    if (!identity.contains(':') && parseIpv4Literal(identity) == null) {
+                        p.serverNames = mutableListOf(javax.net.ssl.SNIHostName(identity))
+                    }
+                    p.endpointIdentificationAlgorithm = "HTTPS"
                     if (alpn != null && android.os.Build.VERSION.SDK_INT >= 29) {
                         p.applicationProtocols = alpn.split(",").map { it.trim() }.filter { it.isNotEmpty() }.toTypedArray()
                     }
@@ -324,9 +354,17 @@ object NetGuard {
                 }
             }
             val cap = ProbePolicy.awaitCapMs(tcpTimeout) * 2 + tlsTimeout
-            jobs.map { runCatching { withTimeoutOrNull(cap) { it.await() } }.getOrNull() }
+            jobs.map { job ->
+                try {
+                    withTimeoutOrNull(cap) { job.await() }
+                } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    null
+                }
+            }
         }
-        if (out.isEmpty()) return BlockReport()
+        if (out.isEmpty() || rtts.isEmpty()) return BlockReport()
         val ok = rtts.count { it > 0 }
         val tlsOk = tls.count { it > 0 }
         val sorted = rtts.filter { it > 0 }.sorted()
@@ -348,7 +386,8 @@ object NetGuard {
     data class ProbeTarget(val id: String, val host: String, val port: Int, val tls: Boolean, val sni: String, val alpn: String?)
 
     /** IPv4 only for now: a v6-only ISP with a v4-shaped feed is a real case, and it degrades to "no answer". */
-    fun isV4(s: String): Boolean = runCatching { InetAddress.getByName(s) is Inet4Address }.getOrDefault(false)
+    /** Literal-only check; getByName(hostname) would perform a network DNS lookup here. */
+    fun isV4(s: String): Boolean = parseIpv4Literal(s) != null
 
     /**
      * Wait for a network to settle after a switch (wifi -> cellular rebinds the protect()ed sockets).

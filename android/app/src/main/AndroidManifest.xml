@@ -80,8 +80,6 @@
                 <data android:scheme="vmess" />
                 <data android:scheme="trojan" />
                 <data android:scheme="ss" />
-                <data android:scheme="hy2" />
-                <data android:scheme="hysteria2" />
                 <data android:scheme="meelano" />
             </intent-filter>
         </activity>

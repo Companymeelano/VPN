@@ -51,8 +51,14 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     /** Real per-stage sync counters for the 3D progress dials (data/SyncProgress). */
     val syncProgress: StateFlow<ir.meelano.vpn.data.SyncProgress> = repo.syncProgress.stateIn(
         viewModelScope, SharingStarted.Eagerly, ir.meelano.vpn.data.SyncProgress.IDLE)
+    private val _startupSyncing = MutableStateFlow(false)
+    val startupSyncing: StateFlow<Boolean> = _startupSyncing
+    private var startupSyncStarted = false
     val phase: StateFlow<ConnectPhase> = MeelanoVpnService.phase
     val traffic: StateFlow<Traffic> = MeelanoVpnService.traffic
+    val pathQuality = MeelanoVpnService.pathQuality
+    val networkType = MeelanoVpnService.networkType
+    internal val localConnectionHistory = repo.localConnectionHistory
     val trace: StateFlow<ir.meelano.vpn.vpn.TrafficTrace> = MeelanoVpnService.trace
     val updateState: StateFlow<UpdateManager.State> = updates.state
 
@@ -84,26 +90,35 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Ranked, dialable candidates for auto mode - one comparator shared by the tap and the ladder. */
     private fun rankedCandidates(): List<FeedNode> =
-        (vip.value + free.value + proxies.value)
+        ir.meelano.vpn.data.SmartMeasurements.rank((vip.value + free.value + proxies.value)
             .filter { it.samples >= 0 && it.isUsable }
             .filter { it.proto in ir.meelano.vpn.data.DirectFeed.TUNNEL_PROTOS }
             .sortedWith(
                 // Health beats branding: a dead VIP row must never outrank a verified public route.
-                compareBy<FeedNode> { gradeRank(it.grade) }
-                    .thenByDescending { it.reliability }
+                compareByDescending<FeedNode> {
+                    ir.meelano.vpn.data.ConnectionQuality.scoreFor(it)
+                }
+                    .thenBy { gradeRank(it.grade) }
                     .thenBy { it.latencyMs ?: Long.MAX_VALUE }
                     .thenByDescending { it.tier == "vip" }
                     .thenBy { it.slot }
-            )
+            )).ordered
 
     fun toggle() {
         val p = phase.value
-        when {
-            p is ConnectPhase.Connected || p is ConnectPhase.Failed -> {
+        when (connectTapAction(p)) {
+            ConnectTapAction.DISCONNECT -> {
                 MeelanoVpnService.stop(getApplication())
                 return
             }
-            p !is ConnectPhase.Idle -> return        // connecting/failing-over: the ring already shows a percentage; a second tap must not restart the dial
+            ConnectTapAction.RETRY -> {
+                // A failed attempt is not an active tunnel to stop. Retry the selected node; the
+                // user can explicitly open the server list to switch routes.
+                connect(activeNode, smartOrder = false)
+                return
+            }
+            ConnectTapAction.IGNORE -> return // do not supersede an in-flight handshake
+            ConnectTapAction.CONNECT -> Unit
         }
         // "تک‌ضرب مثل JumpJump": with انتخاب خودکار on, one tap is a race + a ladder - the app
         // walks down the ranked list until a tunnel actually lands. A manually chosen row still
@@ -184,19 +199,27 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     /**
-     * "test again" — and the honest version of it: one TCP dial + TLS handshake, no HTTP request
-     * (a free HTTP proxy test punishes the nodes that are slow-but-alive, which is bug #3), and the
-     * result is fed back to the server so the ledger learns from real devices, not only from cron.
+     * Manual retest checks TCP reachability for tunnel nodes, or HTTP usability for a proxy.
+     * Neither result is a full-tunnel outcome and neither updates tunnel reliability history.
      */
     fun retest(node: FeedNode) {
         viewModelScope.launch(Dispatchers.IO) {
             val r = runCatching { repo.probe(node, timeoutMs = 2500) }.getOrNull() ?: return@launch
-            // repo.probe records this once; recording again here doubled every manual test in history.
             _message.value = if (r.ok) "ok_${r.latencyMs}" else "fail"
         }
     }
 
     fun configText(node: FeedNode): String = node.config ?: node.raw ?: ""
+
+    fun clearHealthHistory(onDone: (Boolean) -> Unit) {
+        viewModelScope.launch {
+            val success = runCatching { repo.clearHealthHistory() }.getOrElse {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                false
+            }
+            onDone(success)
+        }
+    }
 
     fun consumeMessage() { _message.value = null }
 
@@ -253,6 +276,20 @@ class VpnViewModel(app: Application) : AndroidViewModel(app) {
             val vipJob = async { runCatching { repo.refresh("vip") } }
             val freeJob = async { runCatching { repo.refresh("free") } }
             vipJob.await(); freeJob.await()
+        }
+    }
+
+    /** The splash CTA starts one real initial refresh and keeps the welcome loader alive until both feeds finish. */
+    fun startInitialServerSync() {
+        if (startupSyncStarted) return
+        startupSyncStarted = true
+        _startupSyncing.value = true
+        viewModelScope.launch {
+            try {
+                refreshBoth().join()
+            } finally {
+                _startupSyncing.value = false
+            }
         }
     }
 

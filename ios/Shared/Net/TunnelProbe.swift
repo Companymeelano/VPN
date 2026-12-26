@@ -2,7 +2,8 @@ import Foundation
 
 /// Does this tunnel *provably carry internet traffic*? Swift twin of the two-tier verdict in
 /// `android/.../vpn/TunnelProbe.kt`: three generate_204 endpoints, `clean` when every platform answers
-/// exactly as expected, `usable` when the majority or Cloudflare does. Connect/health decisions gate
+/// exactly as expected, `usable` when any independent endpoint returns its exact expected result.
+/// The initial connect may stop on the first success; health checks collect all three. Decisions gate
 /// on `usable`; `clean` only ranks. On iOS the probes go *through the tunnel's local proxy*, so an
 /// answer is proof the whole chain (Xray + node + egress) works - not just that a socket opened.
 struct TunnelProbe {
@@ -22,6 +23,8 @@ struct TunnelProbe {
         var ok: [String: Bool]
         var latencyMs: [String: Int64]
         var at: Int64
+        /// Results actually completed; absent keys in a fast connect proof are not blocked endpoints.
+        var completed: Set<String> = []
 
         func okCount(_ names: [String]) -> Int { names.reduce(0) { $0 + (ok[$1] == true ? 1 : 0) } }
 
@@ -29,12 +32,14 @@ struct TunnelProbe {
         var googleOk: Bool { ok["google"] == true }
         var gstaticOk: Bool { ok["gstatic"] == true }
 
-        var clean: Bool { cloudflareOk && googleOk && gstaticOk }
-        var platformBlocked: Bool { cloudflareOk && (!googleOk || !gstaticOk) }
+        var clean: Bool { completed.count == TunnelProbe.endpoints.count && cloudflareOk && googleOk && gstaticOk }
+        var platformBlocked: Bool {
+            completed.count == TunnelProbe.endpoints.count && cloudflareOk && (!googleOk || !gstaticOk)
+        }
 
-        /// The tunnel provably carries internet traffic: the dedicated Cloudflare check alone is
-        /// enough - Google being unreachable from some paths is a platform fact, not a tunnel fault.
-        var usable: Bool { okCount(["cloudflare", "google", "gstatic"]) >= 2 || cloudflareOk }
+        /// Any exact expected response proves traffic crossed the proxy; absent fast-proof endpoints
+        /// are not counted as failures, and no one provider is privileged over the others.
+        var usable: Bool { ok.values.contains(true) }
 
         var verdict: String {
             if clean { return "clean" }
@@ -46,7 +51,7 @@ struct TunnelProbe {
 
     /// Run the three checks through the tunnel's local proxy. `proxyPort` is the mixed inbound port.
     static func probe(proxyHost: String = "127.0.0.1", proxyPort: Int = 10808,
-                      timeout: TimeInterval = 6) async -> Result {
+                      timeout: TimeInterval = 6, fast: Bool = false) async -> Result {
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = timeout
         config.timeoutIntervalForResource = timeout
@@ -67,7 +72,7 @@ struct TunnelProbe {
 
         var ok: [String: Bool] = [:]
         var latency: [String: Int64] = [:]
-        let started = DispatchTime.now()
+        var completed = Set<String>()
 
         await withTaskGroup(of: (String, Bool, Int64).self) { group in
             for e in endpoints {
@@ -79,7 +84,7 @@ struct TunnelProbe {
                         let (data, resp) = try await session.data(for: req)
                         let ms = Int64(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000
                         let code = (resp as? HTTPURLResponse)?.statusCode ?? -1
-                        // 204 with an empty body is the contract anything else is a captive portal.
+                        // 204 with an empty body is the contract; anything else may be a captive portal.
                         return (e.name, code == 204 && data.isEmpty, ms)
                     } catch {
                         let ms = Int64(DispatchTime.now().uptimeNanoseconds - t0.uptimeNanoseconds) / 1_000_000
@@ -90,9 +95,14 @@ struct TunnelProbe {
             for await (name, success, ms) in group {
                 ok[name] = success
                 latency[name] = ms
+                completed.insert(name)
+                if fast && success {
+                    group.cancelAll()       // URLSession.data(for:) observes task cancellation
+                    break                   // do not wait for providers blocked on this route
+                }
             }
         }
-        _ = started
-        return Result(ok: ok, latencyMs: latency, at: Int64(Date().timeIntervalSince1970))
+        session.invalidateAndCancel()
+        return Result(ok: ok, latencyMs: latency, at: Int64(Date().timeIntervalSince1970), completed: completed)
     }
 }
